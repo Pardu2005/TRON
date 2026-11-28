@@ -1,7 +1,7 @@
 import os
 import logging
 import logging.handlers
-from groq import Groq
+from openai import OpenAI
 from dataclasses import dataclass
 import sys
 import re
@@ -12,6 +12,9 @@ from flask import Flask, request, jsonify, send_from_directory, abort
 from flask_cors import CORS
 import json
 from datetime import datetime
+from dotenv import load_dotenv
+
+load_dotenv()
 
 # Import features
 from features import doubt_solver, quiz_generator, code_debugger, resume_analyzer
@@ -27,26 +30,30 @@ logger = logging.getLogger(__name__)
 
 # =====================================================
 # 🔑 API KEY + MODEL CONFIGURATION
-# Set GROQ_API_KEY as an environment variable (never hardcode it).
-# Get a key from https://console.groq.com
-# Change the model without touching code via GROQ_MODEL.
+# Set NVIDIA_API_KEY in .env or as an environment variable.
+# Get a key from https://build.nvidia.com/settings/api-keys
+# Change the model without touching code via NVIDIA_MODEL.
 # =====================================================
 try:
-    from config_local import GROQ_API_KEY   # local file, never committed
+    from config_local import NVIDIA_API_KEY   # local file, never committed
 except ImportError:
-    GROQ_API_KEY = os.environ.get("GROQ_API_KEY")
+    NVIDIA_API_KEY = None
 
-GROQ_MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
+# Fall back to .env / environment when config_local.py has no key set
+NVIDIA_API_KEY = NVIDIA_API_KEY or os.environ.get("NVIDIA_API_KEY")
 
-if not GROQ_API_KEY:
-    logger.error("GROQ_API_KEY is not set. Create config_local.py or set the env var.")
+NVIDIA_MODEL = os.environ.get("NVIDIA_MODEL", "nvidia/nemotron-3-ultra-550b-a55b")
+NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1"
+
+if not NVIDIA_API_KEY or NVIDIA_API_KEY == "PASTE_YOUR_NVIDIA_KEY_HERE":
+    logger.error("NVIDIA_API_KEY is not set. Create config_local.py or set it in .env.")
 
 HISTORY_FILE = "tron_history.csv"
 MAX_HISTORY_ENTRIES = 1000
 UPLOAD_FOLDER = 'uploads'
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
-app = Flask(__name__, static_folder='.')
+app = Flask(__name__, static_folder='.', static_url_path='')
 CORS(app, origins=["*"])
 ALLOWED_EXTENSIONS = {'pdf', 'doc', 'docx'}
 
@@ -77,13 +84,13 @@ class Config:
     retry_delay: int = 2
 
     def __post_init__(self):
-        if not GROQ_API_KEY:
-            raise ValueError("GROQ_API_KEY is required. Set it as an environment variable.")
+        if not NVIDIA_API_KEY or NVIDIA_API_KEY == "PASTE_YOUR_NVIDIA_KEY_HERE":
+            raise ValueError("NVIDIA_API_KEY is required. Set it in .env or config_local.py.")
         try:
-            Groq(api_key=GROQ_API_KEY)
-            logger.info("Groq AI configured successfully")
+            OpenAI(api_key=NVIDIA_API_KEY, base_url=NVIDIA_BASE_URL)
+            logger.info("NVIDIA client configured successfully")
         except Exception as e:
-            logger.warning(f"Groq API configuration failed: {e}")
+            logger.warning(f"NVIDIA client configuration failed: {e}")
             raise
 
 
@@ -101,13 +108,13 @@ class AudioHandler:
 class ResponseHandler:
     def __init__(self):
         try:
-            self.client = Groq(api_key=GROQ_API_KEY)
+            self.client = OpenAI(api_key=NVIDIA_API_KEY, base_url=NVIDIA_BASE_URL)
             self.history = []
             self.model = True
             self.chat = self
-            logger.info(f"Groq model initialized successfully ({GROQ_MODEL})")
+            logger.info(f"NVIDIA Nemotron initialized successfully ({NVIDIA_MODEL})")
         except Exception as e:
-            logger.error(f"Failed to initialize Groq model: {e}", exc_info=True)
+            logger.error(f"Failed to initialize NVIDIA Nemotron: {e}", exc_info=True)
             self.client = None
             self.model = None
             self.chat = None
@@ -131,10 +138,11 @@ class ResponseHandler:
 
                 self.history.append({"role": "user", "content": prompt})
                 response = self.client.chat.completions.create(
-                    model=GROQ_MODEL,
+                    model=NVIDIA_MODEL,
                     messages=self.history,
                     max_tokens=2000,
                     temperature=0.7,
+                    extra_body={"chat_template_kwargs": {"enable_thinking": False}},
                 )
                 response_text = (response.choices[0].message.content or "").strip()
                 self.history.append({"role": "assistant", "content": response_text})
@@ -151,7 +159,7 @@ class ResponseHandler:
                 if 'model_not_found' in error_message or 'decommissioned' in error_message:
                     # Retrying will never fix a retired model
                     logger.error(f"Model unavailable: {e}")
-                    return "Error: AI model unavailable. Update GROQ_MODEL."
+                    return "Error: AI model unavailable. Update NVIDIA_MODEL."
                 elif 'quota' in error_message or 'rate' in error_message or 'limit' in error_message:
                     logger.error(f"Rate limit error (attempt {attempt + 1}): {e}")
                     if attempt < 2:
@@ -421,15 +429,26 @@ def process_query():
         if not query and mode != 'resume':
             return jsonify({'error': 'Query required', 'status': 'error'}), 400
 
-        if mode == 'resume' and not query:
-            if not getattr(resume_analyzer, 'LOADED_RESUME', None):
-                return jsonify({'error': 'Please upload a resume file or paste resume content.', 'status': 'error'}), 400
-            query = resume_analyzer.LOADED_RESUME
+        resume_text = None
+        if mode == 'resume':
+            resume_text = getattr(resume_analyzer, 'LOADED_RESUME', None)
+            if not resume_text or not resume_text.strip():
+                return jsonify({'error': 'Please upload a resume file first.', 'status': 'error'}), 400
+            if not query.strip():
+                query = "Provide a complete analysis of this resume."
 
         mode_name, handler = mode_map[mode]
 
         try:
-            raw_response = handler(tron_instance.response_handler.chat, query)
+            if mode == 'resume':
+                raw_response = resume_analyzer.analyze_resume(
+                    tron_instance.response_handler.chat,
+                    query,
+                    resume_text=resume_text,
+                    history=getattr(resume_analyzer, 'RESUME_CHAT_HISTORY', None)
+                )
+            else:
+                raw_response = handler(tron_instance.response_handler.chat, query)
             if not raw_response or not raw_response.strip():
                 raw_response = "No response generated. Please try again."
         except Exception as ai_error:
@@ -510,8 +529,13 @@ def upload_file():
             if filename.lower().endswith(('.pdf', '.doc', '.docx')):
                 try:
                     extracted_text = resume_analyzer.extract_text_from_file(filepath)
-                    resume_analyzer.LOADED_RESUME = extracted_text
-                    return jsonify({'status': 'success', 'message': f'File {filename} uploaded and processed', 'filename': filename})
+                    resume_analyzer.set_resume(extracted_text, filename)
+                    return jsonify({
+                        'status': 'success',
+                        'message': f'File {filename} uploaded and processed',
+                        'filename': filename,
+                        'resume_loaded': True
+                    })
                 except Exception as e:
                     logger.error(f"Text extraction failed: {e}", exc_info=True)
                     return jsonify({'status': 'error', 'message': f'Failed to extract text: {str(e)}'}), 400
@@ -520,6 +544,16 @@ def upload_file():
     except Exception as e:
         logger.error(f"Upload error: {e}", exc_info=True)
         return jsonify({'error': str(e), 'status': 'error'}), 500
+
+
+@app.route('/api/resume/status', methods=['GET'])
+def resume_status():
+    resume_text = getattr(resume_analyzer, 'LOADED_RESUME', None)
+    return jsonify({
+        'status': 'success',
+        'has_resume': bool(resume_text and resume_text.strip()),
+        'filename': getattr(resume_analyzer, 'LOADED_RESUME_NAME', None)
+    })
 
 
 @app.route('/api/history', methods=['GET'])

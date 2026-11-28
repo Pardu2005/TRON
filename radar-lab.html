@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#050506">
+    <title>TRON — Radar Sweep Variants</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #050506;
+            --surface: #0b080a;
+            --line: rgba(225, 29, 46, 0.3);
+            --line-bright: rgba(225, 29, 46, 0.65);
+            --text: #f7f2f3;
+            --muted: #a6969a;
+            --red: #e11d2e;
+            --red-soft: #ff5d6c;
+            --red-pale: #ffc9cf;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            color: var(--text);
+            font-family: 'Manrope', sans-serif;
+            background:
+                radial-gradient(ellipse 70% 50% at 82% -4%, rgba(225, 29, 46, 0.3), transparent 68%),
+                radial-gradient(ellipse 60% 50% at 4% 100%, rgba(139, 8, 24, 0.32), transparent 70%),
+                linear-gradient(120deg, #050506 0%, #0d0508 52%, #190509 100%);
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            background: radial-gradient(ellipse at center, transparent 32%, rgba(0, 0, 0, 0.74) 100%);
+        }
+
+        .shell { position: relative; width: min(1180px, calc(100% - 40px)); margin-inline: auto; }
+
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 18px;
+            flex-wrap: wrap;
+            padding: 22px 0;
+        }
+
+        .brand { display: inline-flex; align-items: center; gap: 12px; color: var(--text); text-decoration: none; }
+        .brand-mark {
+            width: 40px; height: 40px;
+            display: grid; place-items: center;
+            border-radius: 13px;
+            background: linear-gradient(145deg, var(--red-soft), #930713);
+            color: #fff;
+            font-size: 17px;
+            box-shadow: 0 10px 28px rgba(225, 29, 46, 0.32);
+        }
+        .brand strong { display: block; font-size: 15px; letter-spacing: 0.16em; }
+        .brand small { display: block; margin-top: 3px; color: var(--muted); font-size: 9px; letter-spacing: 0.18em; }
+
+        .links { display: flex; gap: 8px; flex-wrap: wrap; }
+        .links a {
+            padding: 9px 13px;
+            border: 1px solid var(--line);
+            border-radius: 999px;
+            background: rgba(11, 8, 10, 0.75);
+            color: var(--muted);
+            text-decoration: none;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            transition: 0.18s ease;
+        }
+        .links a:hover { color: var(--red-pale); border-color: var(--line-bright); }
+
+        .intro { padding: 26px 0 28px; max-width: 780px; }
+        .kicker {
+            display: inline-flex;
+            padding: 7px 12px;
+            border: 1px solid var(--line);
+            border-radius: 999px;
+            background: rgba(225, 29, 46, 0.08);
+            color: var(--red-pale);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            letter-spacing: 0.16em;
+            text-transform: uppercase;
+        }
+        h1 { margin: 16px 0 10px; font-size: clamp(32px, 5vw, 50px); line-height: 1.05; letter-spacing: -0.04em; }
+        .intro p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.7; }
+
+        .note {
+            min-height: 40px;
+            margin-bottom: 22px;
+            padding: 11px 15px;
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            background: rgba(11, 8, 10, 0.8);
+            color: var(--muted);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+        }
+        .note.active { color: var(--red-pale); border-color: var(--line-bright); background: rgba(225, 29, 46, 0.12); }
+
+        .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding-bottom: 60px; }
+
+        .card {
+            position: relative;
+            padding: 16px;
+            border: 1px solid var(--line);
+            border-radius: 20px;
+            background: rgba(9, 7, 8, 0.86);
+            box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+            transition: 0.2s ease;
+        }
+        .card:hover { transform: translateY(-2px); border-color: var(--line-bright); }
+        .card.selected { border-color: var(--red); box-shadow: 0 0 0 3px rgba(225, 29, 46, 0.16), 0 18px 40px rgba(0, 0, 0, 0.4); }
+
+        .card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+        .num {
+            width: 28px; height: 28px;
+            display: grid; place-items: center;
+            border: 1px solid var(--line);
+            border-radius: 9px;
+            color: var(--red-pale);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+        }
+        .card h2 { margin: 0; font-size: 13px; }
+        .card p { margin: 3px 0 0; color: var(--muted); font-size: 10px; }
+
+        .preview {
+            height: 118px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            padding: 18px;
+            border: 1px solid rgba(225, 29, 46, 0.18);
+            border-radius: 16px;
+            background: #020203;
+        }
+
+        .avatar {
+            width: 36px; height: 36px;
+            flex-shrink: 0;
+            display: grid; place-items: center;
+            border-radius: 12px;
+            background: linear-gradient(145deg, var(--red-soft), #930713);
+            color: #fff;
+            font-size: 14px;
+        }
+
+        .bubble {
+            position: relative;
+            min-width: 92px;
+            height: 50px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            background: var(--surface);
+            box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4);
+        }
+
+        .bubble.bare {
+            min-width: 0;
+            height: auto;
+            padding: 0;
+            border: 0;
+            border-radius: 0;
+            background: transparent;
+            box-shadow: none;
+        }
+        .bubble.bare::after { display: none; }
+
+        .choose {
+            width: 100%;
+            margin-top: 14px;
+            padding: 9px 12px;
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            background: rgba(225, 29, 46, 0.07);
+            color: var(--muted);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            letter-spacing: 0.08em;
+            cursor: pointer;
+            transition: 0.18s ease;
+        }
+        .choose:hover { color: #fff; border-color: var(--red); background: rgba(225, 29, 46, 0.2); }
+        .card.selected .choose { color: #fff; border-color: var(--red); background: var(--red); }
+
+        /* Shared radar base */
+        .radar {
+            position: relative;
+            z-index: 1;
+            width: 42px;
+            height: 42px;
+            border: 1px solid rgba(225, 29, 46, 0.42);
+            border-radius: 50%;
+            background:
+                radial-gradient(circle at center, rgba(255, 93, 108, 0.12) 0 2px, transparent 3px),
+                radial-gradient(circle at center, transparent 46%, rgba(225, 29, 46, 0.12) 47%, transparent 48%);
+            overflow: hidden;
+        }
+
+        .arm {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            width: 50%;
+            height: 2px;
+            transform-origin: left center;
+            background: linear-gradient(90deg, var(--red-soft), transparent);
+            box-shadow: 0 0 9px rgba(255, 93, 108, 0.65);
+            animation: spin 1.35s linear infinite;
+        }
+
+        .blip {
+            position: absolute;
+            left: 68%;
+            top: 28%;
+            width: 5px;
+            height: 5px;
+            border-radius: 50%;
+            background: var(--red-pale);
+            box-shadow: 0 0 10px var(--red-soft);
+            animation: blip 1.35s ease-in-out infinite;
+        }
+
+        /* 01 — Classic */
+        .r1 .arm { animation-duration: 1.35s; }
+
+        /* 02 — Dual sweep */
+        .r2 .arm.b { animation-delay: -0.675s; opacity: 0.7; }
+
+        /* 03 — Sonar pulse */
+        .r3 .pulse {
+            position: absolute;
+            inset: 0;
+            border: 1px solid var(--red-soft);
+            border-radius: 50%;
+            animation: sonar 1.8s ease-out infinite;
+        }
+        .r3 .pulse.d2 { animation-delay: 0.6s; }
+        .r3 .pulse.d3 { animation-delay: 1.2s; }
+        .r3 .arm { animation-duration: 1.8s; }
+
+        /* 04 — Crosshair */
+        .r4 .cross::before,
+        .r4 .cross::after {
+            content: '';
+            position: absolute;
+            background: rgba(225, 29, 46, 0.28);
+        }
+        .r4 .cross::before { left: 50%; top: 0; width: 1px; height: 100%; }
+        .r4 .cross::after { top: 50%; left: 0; width: 100%; height: 1px; }
+        .r4 .arm { animation-duration: 1.15s; }
+
+        /* 05 — Sector cone */
+        .r5 .cone {
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            background: conic-gradient(from 0deg at 50% 50%, rgba(255, 93, 108, 0.48) 0deg, rgba(225, 29, 46, 0.12) 46deg, transparent 78deg, transparent 360deg);
+            animation: spin 1.5s linear infinite;
+        }
+        .r5 .arm { animation-duration: 1.5s; }
+        .r5 .random-dot {
+            position: absolute;
+            z-index: 2;
+            left: 70%;
+            top: 24%;
+            width: 4px;
+            height: 4px;
+            border-radius: 50%;
+            background: #fff;
+            box-shadow: 0 0 8px rgba(255, 255, 255, 0.95), 0 0 14px rgba(255, 93, 108, 0.6);
+            opacity: 0;
+            animation: randomDot 3.8s ease-in-out infinite;
+        }
+        @keyframes randomDot {
+            0%, 11%, 21%, 45%, 55%, 79%, 89%, 100% { opacity: 0; transform: scale(0.5); }
+            15%, 18% { opacity: 1; transform: scale(1.2); left: 70%; top: 24%; }
+            49%, 53% { opacity: 1; transform: scale(1); left: 31%; top: 67%; }
+            83%, 87% { opacity: 1; transform: scale(1.1); left: 75%; top: 61%; }
+        }
+
+        /* 06 — Target lock */
+        .r6 .lock {
+            position: absolute;
+            left: 60%;
+            top: 24%;
+            width: 15px;
+            height: 15px;
+            border: 1px solid var(--red-pale);
+            border-radius: 3px;
+            box-shadow: 0 0 10px rgba(255, 93, 108, 0.6);
+            animation: lock 1.4s ease-in-out infinite;
+        }
+        .r6 .lock::before,
+        .r6 .lock::after {
+            content: '';
+            position: absolute;
+            background: var(--red-pale);
+        }
+        .r6 .lock::before { left: 50%; top: -4px; width: 1px; height: 23px; transform: translateX(-50%); }
+        .r6 .lock::after { top: 50%; left: -4px; width: 23px; height: 1px; transform: translateY(-50%); }
+        .r6 .arm { animation-duration: 1.4s; }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+        @keyframes blip { 0%, 100% { opacity: 0.2; transform: scale(0.7); } 45% { opacity: 1; transform: scale(1.35); } }
+        @keyframes sonar { from { transform: scale(0.28); opacity: 0.95; } to { transform: scale(1); opacity: 0; } }
+        @keyframes lock { 0%, 100% { opacity: 0.35; transform: scale(0.85); } 50% { opacity: 1; transform: scale(1.08); } }
+
+        @media (max-width: 980px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+        @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; } }
+    </style>
+</head>
+<body>
+    <div class="shell">
+        <header>
+            <a class="brand" href="/">
+                <span class="brand-mark">&#9889;</span>
+                <span><strong>TRON</strong><small>RADAR VARIANTS</small></span>
+            </a>
+            <div class="links">
+                <a href="index.html">Back to app</a>
+                <a href="animation-lab.html">All animations</a>
+            </div>
+        </header>
+
+        <section class="intro">
+            <span class="kicker">Radar only</span>
+            <h1>Sweep variations</h1>
+            <p>Six different radar-style loading animations. Pick one, then tell me its number and I’ll replace the current TRON indicator with it.</p>
+        </section>
+
+        <div id="selectionNote" class="note">No radar variant selected yet.</div>
+
+        <main class="grid">
+            <article class="card">
+                <div class="card-head"><span class="num">01</span><div><h2>Classic Sweep</h2><p>Original rotating arm + blip</p></div></div>
+                <div class="preview"><span class="avatar">&#9889;</span><div class="bubble"><span class="radar r1"><i class="arm"></i><i class="blip"></i></span></div></div>
+                <button class="choose" type="button" data-option="1">Select radar 1</button>
+            </article>
+
+            <article class="card">
+                <div class="card-head"><span class="num">02</span><div><h2>Dual Sweep</h2><p>Two opposing arms</p></div></div>
+                <div class="preview"><span class="avatar">&#9889;</span><div class="bubble"><span class="radar r2"><i class="arm"></i><i class="arm b"></i><i class="blip"></i></span></div></div>
+                <button class="choose" type="button" data-option="2">Select radar 2</button>
+            </article>
+
+            <article class="card">
+                <div class="card-head"><span class="num">03</span><div><h2>Sonar Pulse</h2><p>Rings expand under the sweep</p></div></div>
+                <div class="preview"><span class="avatar">&#9889;</span><div class="bubble"><span class="radar r3"><i class="pulse"></i><i class="pulse d2"></i><i class="pulse d3"></i><i class="arm"></i><i class="blip"></i></span></div></div>
+                <button class="choose" type="button" data-option="3">Select radar 3</button>
+            </article>
+
+            <article class="card">
+                <div class="card-head"><span class="num">04</span><div><h2>Crosshair</h2><p>Fast sweep with fixed axes</p></div></div>
+                <div class="preview"><span class="avatar">&#9889;</span><div class="bubble"><span class="radar r4"><i class="cross"></i><i class="arm"></i><i class="blip"></i></span></div></div>
+                <button class="choose" type="button" data-option="4">Select radar 4</button>
+            </article>
+
+            <article class="card">
+                <div class="card-head"><span class="num">05</span><div><h2>Sector Cone</h2><p>Wide scanning wedge</p></div></div>
+                <div class="preview"><span class="avatar">&#9889;</span><div class="bubble bare"><span class="radar r5"><i class="cone"></i><i class="arm"></i><i class="random-dot"></i></span></div></div>
+                <button class="choose" type="button" data-option="5">Select radar 5</button>
+            </article>
+
+            <article class="card">
+                <div class="card-head"><span class="num">06</span><div><h2>Target Lock</h2><p>Sweep with lock brackets</p></div></div>
+                <div class="preview"><span class="avatar">&#9889;</span><div class="bubble"><span class="radar r6"><i class="arm"></i><i class="lock"></i></span></div></div>
+                <button class="choose" type="button" data-option="6">Select radar 6</button>
+            </article>
+        </main>
+    </div>
+
+    <script>
+        const note = document.getElementById('selectionNote');
+        document.querySelectorAll('.choose').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                document.querySelectorAll('.card').forEach(function (card) { card.classList.remove('selected'); });
+                const card = btn.closest('.card');
+                card.classList.add('selected');
+                note.classList.add('active');
+                note.textContent = 'Radar ' + btn.dataset.option + ' selected — tell me in chat which one to apply.';
+            });
+        });
+    </script>
+</body>
+</html>

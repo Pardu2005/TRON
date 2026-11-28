@@ -16,6 +16,21 @@ logger = logging.getLogger(__name__)
 # Holds the most recently uploaded & extracted resume text.
 # Set by app.py's /api/upload route after a successful extraction.
 LOADED_RESUME = None
+LOADED_RESUME_NAME = None
+RESUME_CHAT_HISTORY = []
+
+
+def set_resume(text: str, filename: str = None) -> None:
+    """Store a newly uploaded resume and reset follow-up context."""
+    global LOADED_RESUME, LOADED_RESUME_NAME, RESUME_CHAT_HISTORY
+    LOADED_RESUME = text
+    LOADED_RESUME_NAME = filename
+    RESUME_CHAT_HISTORY = []
+    logger.info(f"Loaded resume: {filename or 'unnamed'} ({len(text or '')} chars)")
+
+
+def has_resume() -> bool:
+    return bool(LOADED_RESUME and LOADED_RESUME.strip())
 
 
 def extract_text_from_file(filepath: str) -> str:
@@ -105,23 +120,55 @@ def _extract_raw_text(filepath: str) -> str:
     return "\n".join(lines)
 
 
-def analyze_resume(chat, query: str) -> str:
+def analyze_resume(chat, query: str, resume_text: str = None, history=None) -> str:
     """
-    Send the resume content (and any extra user instructions) to the AI
-    and return a structured analysis as plain text.
+    Analyze an uploaded resume or answer follow-up questions about it.
 
     Args:
         chat: object with a send_message(prompt) method returning an object
               that has a `.text` attribute (matches ResponseHandler in app.py).
-        query: the resume text (and/or extra instructions appended by the user).
+        query: the user's question, or resume text when no cached resume exists.
+        resume_text: cached text from the most recently uploaded resume.
+        history: recent Q&A about the cached resume, for conversational follow-ups.
 
     Returns:
-        The AI's analysis as a string.
+        The AI's answer as a string.
     """
-    if not query or not query.strip():
-        return "No resume content provided. Please upload a resume file (PDF/DOC/DOCX) or paste resume text."
+    using_cached_resume = bool(resume_text and resume_text.strip())
 
-    prompt = f"""You are an expert resume reviewer and career coach. Analyze the following resume and provide a detailed, structured assessment.
+    if using_cached_resume:
+        question = (query or '').strip() or "Provide a complete analysis of this resume."
+        target_history = history if history is not None else RESUME_CHAT_HISTORY
+        recent = target_history[-8:] if target_history else []
+
+        history_block = ""
+        if recent:
+            lines = ["Previous questions and answers about this resume:"]
+            for index, item in enumerate(recent, 1):
+                prior_question = str(item.get('question', ''))[:300]
+                prior_answer = str(item.get('answer', ''))[:600]
+                lines.append(f"Q{index}: {prior_question}")
+                lines.append(f"A{index}: {prior_answer}")
+            history_block = "\n" + "\n".join(lines)
+
+        prompt = f"""You are an expert resume reviewer and career coach. Answer the user's current question about the candidate's resume.
+
+Use only information found in the resume. If the answer is not present in the resume, say so clearly instead of guessing. Keep the tone direct, practical, and specific.
+
+Resume content:
+\"\"\"
+{resume_text}
+\"\"\"
+{history_block}
+
+Current question:
+{question}
+"""
+    else:
+        if not query or not query.strip():
+            return "No resume content provided. Please upload a resume file (PDF/DOC/DOCX) or paste resume text."
+
+        prompt = f"""You are an expert resume reviewer and career coach. Analyze the following resume and provide a detailed, structured assessment.
 
 Cover these areas:
 1. **Overall Impression** - a brief summary of the candidate's profile
@@ -143,6 +190,11 @@ Provide the analysis in clear sections using the headings above."""
         result = getattr(response, 'text', '') or ''
         if not result.strip():
             return "The AI did not return any analysis. Please try again."
+
+        if using_cached_resume:
+            target_history.append({'question': question, 'answer': result})
+            del target_history[:-8]
+
         return result
     except Exception as e:
         logger.error(f"Resume analysis failed: {e}", exc_info=True)

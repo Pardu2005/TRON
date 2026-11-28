@@ -1,4 +1,5 @@
 config_local.py
+.env
 uploads/
 projects/
 tron_history.csv

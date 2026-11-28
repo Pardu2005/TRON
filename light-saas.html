@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#f6f7fb">
+    <title>TRON — Workspace</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="ui-shared.css">
+    <style>
+        :root {
+            --bg: #f5f7fb;
+            --card: #ffffff;
+            --line: #e4e8f0;
+            --text: #0f172a;
+            --muted: #64748b;
+            --indigo: #4f46e5;
+            --cyan: #0891b2;
+            --rose: #e11d48;
+            --amber: #d97706;
+            --green: #059669;
+        }
+
+        body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font-family: 'Manrope', sans-serif; }
+
+        .topbar {
+            position: sticky;
+            top: 0;
+            z-index: 30;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 18px;
+            flex-wrap: wrap;
+            min-height: 68px;
+            padding: 12px 28px;
+            background: rgba(255,255,255,0.94);
+            border-bottom: 1px solid var(--line);
+            backdrop-filter: blur(12px);
+        }
+
+        .topbar-left { display: flex; align-items: center; gap: 14px; }
+        .logo { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 10px; background: linear-gradient(135deg, var(--indigo), var(--cyan)); color: #fff; font-size: 16px; }
+        .logo-text strong { display: block; font-size: 15px; letter-spacing: 0.14em; }
+        .logo-text small { display: block; margin-top: 2px; color: var(--muted); font-family: 'JetBrains Mono', monospace; font-size: 9px; }
+        .crumb { padding-left: 14px; border-left: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+        .crumb b { color: var(--text); }
+
+        .topbar-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .input-mode-select { appearance: none; padding: 9px 30px 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><path d='M0 0l5 6 5-6' stroke='%234f46e5' fill='none'/></svg>") no-repeat right 10px center; color: var(--text); font-family: 'JetBrains Mono', monospace; font-size: 10px; cursor: pointer; }
+        .status-chip { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid #d1fae5; border-radius: 999px; background: #ecfdf5; color: #047857; font-family: 'JetBrains Mono', monospace; font-size: 10px; }
+        .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(5,150,105,0.12); }
+        .status-dot.offline { background: var(--rose); box-shadow: none; }
+        .lab-link { color: var(--muted); text-decoration: none; font-family: 'JetBrains Mono', monospace; font-size: 10px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 8px; }
+        .lab-link:hover { color: var(--indigo); border-color: #c7d2fe; }
+
+        .layout { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: calc(100vh - 68px); }
+
+        .sidebar { background: #fff; border-right: 1px solid var(--line); padding: 24px 16px; display: flex; flex-direction: column; gap: 22px; }
+        .side-label { padding: 0 10px; color: #94a3b8; font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; }
+        .side-nav { display: flex; flex-direction: column; gap: 6px; }
+
+        .feature-btn {
+            --tint: var(--indigo);
+            display: flex;
+            align-items: center;
+            gap: 11px;
+            width: 100%;
+            padding: 11px 12px;
+            border: 1px solid transparent;
+            border-radius: 9px;
+            background: transparent;
+            color: var(--muted);
+            text-align: left;
+            cursor: pointer;
+            transition: 0.16s ease;
+        }
+
+        .feature-btn i { width: 30px; height: 30px; display: grid; place-items: center; flex-shrink: 0; border-radius: 8px; background: #f1f5f9; color: var(--tint); font-size: 14px; }
+        .feature-btn .module-name { font-size: 12px; font-weight: 700; }
+        .feature-btn:hover { background: #f8fafc; color: var(--text); }
+        .feature-btn.active { color: var(--indigo); border-color: #c7d2fe; background: #eef2ff; }
+        .feature-btn.active i { background: #e0e7ff; }
+        .tint-violet { --tint: #7c3aed; }
+        .tint-cyan { --tint: var(--cyan); }
+        .tint-amber { --tint: var(--amber); }
+
+        .side-stats { margin-top: auto; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: #f8fafc; }
+        .side-stats .side-label { padding: 0; margin-bottom: 10px; }
+        .side-stats .stat-row { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; font-size: 11px; }
+        .side-stats .stat-row span { color: var(--muted); }
+        .side-stats .stat-row strong { font-family: 'JetBrains Mono', monospace; color: var(--indigo); }
+        .side-foot { color: #94a3b8; font-size: 10px; line-height: 1.6; padding: 0 10px; }
+
+        .main { min-width: 0; padding: 28px; }
+
+        .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; flex-wrap: wrap; margin-bottom: 24px; }
+        .page-head h1 { margin: 0; font-size: 26px; letter-spacing: -0.03em; }
+        .page-head p { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
+        .head-tools { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+        .active-pill { padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--muted); font-family: 'JetBrains Mono', monospace; font-size: 10px; }
+        .active-pill.set { color: var(--indigo); border-color: #c7d2fe; background: #eef2ff; }
+        .char-count { padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--muted); font-family: 'JetBrains Mono', monospace; font-size: 10px; }
+
+        .workspace { display: grid; grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr); gap: 18px; align-items: start; }
+
+        .card { border: 1px solid var(--line); border-radius: 14px; background: var(--card); box-shadow: 0 1px 2px rgba(15,23,42,0.03), 0 10px 30px rgba(15,23,42,0.04); overflow: hidden; }
+        .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px; border-bottom: 1px solid var(--line); }
+        .card-head h2, .card-head h3 { margin: 0; font-size: 14px; }
+        .card-head .label { display: block; margin-bottom: 4px; color: #94a3b8; font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; }
+        .card-body { padding: 18px; }
+
+        .section-heading { display: flex; align-items: center; gap: 10px; margin-bottom: 13px; }
+        .heading-icon { width: 32px; height: 32px; display: grid; place-items: center; flex-shrink: 0; border-radius: 8px; color: var(--indigo); background: #eef2ff; }
+        .section-heading h3 { margin: 0; font-size: 13px; }
+        .section-heading p { margin: 2px 0 0; color: var(--muted); font-size: 11px; }
+
+        .input-field { width: 100%; min-height: 210px; resize: vertical; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--text); font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 1.7; }
+        .input-field::placeholder { color: #94a3b8; }
+        .input-field:focus { outline: none; border-color: #818cf8; box-shadow: 0 0 0 3px rgba(79,70,229,0.1); }
+
+        .suggestion-row { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 11px; }
+        .suggestion-chip { padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--muted); font-size: 10px; cursor: pointer; }
+        .suggestion-chip:hover { color: var(--indigo); border-color: #c7d2fe; background: #eef2ff; }
+
+        .mic-card { display: flex; align-items: center; gap: 14px; padding: 18px; border: 1px dashed #c4b5fd; border-radius: 10px; background: #faf5ff; }
+        .mic-pulse-btn { width: 58px; height: 58px; flex-shrink: 0; border-radius: 50%; border: 2px solid #7c3aed; background: #fff; color: #6d28d9; font-size: 22px; cursor: pointer; }
+        .mic-pulse-btn.listening { background: #ede9fe; box-shadow: 0 0 24px rgba(124,58,237,0.25); }
+        .mic-copy strong { display: block; font-size: 12px; }
+        .mic-copy small { display: block; margin-top: 4px; color: var(--muted); font-size: 10px; }
+
+        .voice-slot { min-height: 28px; margin-top: 11px; }
+        .status-success { color: #047857; border: 1px solid #a7f3d0; background: #ecfdf5; }
+        .status-error { color: #be123c; border: 1px solid #fecdd3; background: #fff1f2; }
+        .status-info { color: var(--indigo); border: 1px solid #c7d2fe; background: #eef2ff; }
+
+        .action-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 14px; padding-top: 16px; border-top: 1px solid var(--line); }
+        .action-group { display: flex; gap: 7px; flex-wrap: wrap; }
+
+        .action-btn { display: inline-flex; align-items: center; gap: 7px; padding: 9px 13px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--text); font-size: 11px; font-weight: 700; cursor: pointer; }
+        .action-btn:hover { border-color: #c7d2fe; color: var(--indigo); }
+        .action-btn:disabled { opacity: 0.6; cursor: wait; }
+        .btn-primary { color: #fff; background: var(--indigo); border-color: var(--indigo); }
+        .btn-primary:hover { color: #fff; background: #4338ca; }
+        .btn-secondary { color: #6d28d9; border-color: #ddd6fe; background: #faf5ff; }
+        .btn-warning { color: #b45309; border-color: #fde68a; background: #fffbeb; }
+        .btn-danger { color: #be123c; border-color: #fecdd3; background: #fff1f2; }
+        .btn-success { color: #047857; border-color: #a7f3d0; background: #ecfdf5; }
+
+        .tool-btn, .icon-btn { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 7px; border: 1px solid var(--line); background: #fff; color: var(--muted); cursor: pointer; }
+        .tool-btn:hover, .icon-btn:hover { color: var(--indigo); border-color: #c7d2fe; }
+
+        .response-area { min-height: 380px; max-height: 590px; overflow-y: auto; padding: 18px; border: 1px solid var(--line); border-radius: 10px; background: #f8fafc; color: #1e293b; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 1.75; }
+        .response-area .empty-icon { color: var(--indigo); border: 1px solid #c7d2fe; background: #eef2ff; }
+        .response-area .intro-block { border-color: var(--indigo); }
+        .response-area .info-card { border-color: #dbe3f0; background: #fff; }
+        .response-area .error-box { color: #be123c; border-color: #fecdd3; background: #fff1f2; }
+
+        .history-card { margin-top: 18px; }
+        .history-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; max-height: 240px; padding: 0 18px 18px; overflow-y: auto; }
+        .history-item { padding: 12px; border: 1px solid var(--line); border-left: 3px solid var(--indigo); border-radius: 9px; background: #fff; }
+        .history-item:hover { border-color: #c7d2fe; background: #f8fafc; }
+        .history-mode { color: var(--indigo); }
+        .history-query { color: #334155; }
+        .history-list .empty-state { grid-column: 1 / -1; padding: 26px 12px; }
+        .history-list .empty-icon { color: var(--indigo); border: 1px solid #c7d2fe; background: #eef2ff; }
+
+        .mini-stats { display: none; }
+
+        @media (max-width: 1050px) {
+            .layout { grid-template-columns: 1fr; }
+            .sidebar { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 12px; border-right: 0; border-bottom: 1px solid var(--line); }
+            .side-nav { flex-direction: row; flex-wrap: wrap; flex: 1; }
+            .feature-btn { width: auto; }
+            .side-stats { margin-top: 0; }
+            .side-foot { display: none; }
+            .workspace { grid-template-columns: 1fr; }
+            .mini-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+            .mini-stats div { padding: 10px; border: 1px solid var(--line); border-radius: 9px; background: #fff; text-align: center; }
+            .mini-stats strong { display: block; color: var(--indigo); font-family: 'JetBrains Mono', monospace; }
+            .mini-stats small { color: var(--muted); font-size: 9px; }
+        }
+
+        @media (max-width: 680px) {
+            .topbar, .main { padding-left: 14px; padding-right: 14px; }
+            .crumb { display: none; }
+            .history-list { grid-template-columns: 1fr; }
+            .action-bar { align-items: stretch; flex-direction: column; }
+            .action-group .action-btn { flex: 1; justify-content: center; }
+            .sidebar { padding: 14px; }
+            .side-stats { width: 100%; }
+        }
+    </style>
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-left">
+            <span class="logo"><i class="fas fa-bolt"></i></span>
+            <span class="logo-text"><strong>TRON</strong><small>WORKSPACE</small></span>
+            <span class="crumb">Workspace / <b>Assistant</b></span>
+        </div>
+        <div class="topbar-right">
+            <select id="inputMode" class="input-mode-select" aria-label="Input mode">
+                <option value="text">Text mode</option>
+                <option value="speech">Speech mode</option>
+                <option value="hybrid">Hybrid mode</option>
+            </select>
+            <span class="status-chip"><span id="systemDot" class="status-dot"></span><span id="systemStatusText">Checking...</span></span>
+            <a class="lab-link" href="ui-lab.html">UI Lab ↗</a>
+        </div>
+    </header>
+
+    <div class="layout">
+        <aside class="sidebar">
+            <span class="side-label">Modules</span>
+            <nav class="side-nav">
+                <button id="quizBtn" class="feature-btn" data-title="Quiz Generator" title="Quiz Generator"><i class="fas fa-brain"></i><span class="module-name">Quiz Generator</span></button>
+                <button id="doubtBtn" class="feature-btn tint-violet" data-title="Doubt Solver" title="Doubt Solver"><i class="fas fa-circle-question"></i><span class="module-name">Doubt Solver</span></button>
+                <button id="codeBtn" class="feature-btn tint-cyan" data-title="Code Debugger" title="Code Debugger"><i class="fas fa-bug"></i><span class="module-name">Code Debugger</span></button>
+                <button id="resumeBtn" class="feature-btn tint-amber" data-title="Resume Analyzer" title="Resume Analyzer"><i class="fas fa-file-lines"></i><span class="module-name">Resume Analyzer</span></button>
+            </nav>
+
+            <div class="side-stats">
+                <span class="side-label">This session</span>
+                <div class="stat-row"><span>Requests</span><strong id="statRequests">0</strong></div>
+                <div class="stat-row"><span>Uptime</span><strong id="statUptime">00:00</strong></div>
+                <div class="stat-row"><span>Module</span><strong id="statModule">—</strong></div>
+            </div>
+            <div class="side-foot">Powered by NVIDIA Nemotron 3 Ultra. Local Flask proxy.</div>
+        </aside>
+
+        <main class="main">
+            <div class="page-head">
+                <div><h1>Good workspace.</h1><p>Select a module, write your request, and execute.</p></div>
+                <div class="head-tools">
+                    <span id="activeModulePill" class="active-pill">No module selected</span>
+                </div>
+            </div>
+
+            <section class="workspace">
+                <div class="card">
+                    <div class="card-head">
+                        <div><span class="label">Composer</span><h2>New request</h2></div>
+                        <span id="charCount" class="char-count">0 chars</span>
+                    </div>
+                    <div class="card-body">
+                        <div id="inputSection" class="mode-text">
+                            <div class="section-heading">
+                                <span class="heading-icon"><i id="inputSectionIcon" class="fas fa-keyboard"></i></span>
+                                <div><h3 id="inputSectionLabel">Input Interface</h3><p id="inputHint">Type your prompt below.</p></div>
+                            </div>
+
+                            <div class="input-text-area">
+                                <textarea id="queryInput" class="input-field" rows="8" placeholder="Choose a module from the sidebar and enter your query..."></textarea>
+                                <div id="suggestionRow" class="suggestion-row"></div>
+                            </div>
+
+                            <div class="input-speech-area">
+                                <div class="mic-card">
+                                    <button id="micBtn" class="mic-pulse-btn" title="Click to speak"><i class="fas fa-microphone"></i></button>
+                                    <div class="mic-copy"><span id="micLabel" class="mic-label">Click to Speak</span><small>Your browser will transcribe your voice</small></div>
+                                </div>
+                            </div>
+
+                            <input id="resumeFile" type="file" class="hidden" accept=".pdf,.doc,.docx">
+                        </div>
+
+                        <div id="voiceStatus" class="voice-slot"></div>
+
+                        <div class="action-bar">
+                            <div class="action-group">
+                                <button id="submitBtn" class="action-btn btn-primary"><i class="fas fa-paper-plane"></i><span>Execute</span></button>
+                                <button id="speakBtn" class="action-btn btn-secondary"><i class="fas fa-microphone"></i><span>Voice Input</span></button>
+                                <button id="stopSpeakBtn" class="action-btn btn-danger"><i class="fas fa-stop"></i><span>Stop</span></button>
+                                <button id="fileBtn" class="action-btn btn-warning hidden"><i class="fas fa-upload"></i><span>Upload File</span></button>
+                            </div>
+                            <button id="voiceBtn" class="action-btn btn-success"><i class="fas fa-volume-up"></i><span>Read Output</span></button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-head">
+                        <div><span class="label">Output</span><h3>Response</h3></div>
+                        <div style="display:flex;gap:7px;">
+                            <button id="copyResponseBtn" class="tool-btn" title="Copy response"><i class="fas fa-copy"></i></button>
+                            <button id="clearResponseBtn" class="tool-btn" title="Clear response"><i class="fas fa-eraser"></i></button>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div id="responseOutput" class="response-area">
+                            <div class="empty-state">
+                                <div class="empty-icon"><i class="fas fa-wand-magic-sparkles"></i></div>
+                                <strong>No response yet</strong>
+                                <p>Pick a module, add your prompt, then hit Execute.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="card history-card">
+                <div class="card-head">
+                    <div><span class="label">Activity</span><h3>Session history</h3></div>
+                    <button id="clearHistoryBtn" class="icon-btn" title="Clear history"><i class="fas fa-trash"></i></button>
+                </div>
+                <div id="historyOutput" class="history-list">
+                    <div class="empty-state">
+                        <div class="empty-icon"><i class="fas fa-clock"></i></div>
+                        <strong>Nothing here yet</strong>
+                        <p>Your recent prompts will appear here.</p>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script src="ui-shared.js"></script>
+</body>
+</html>
