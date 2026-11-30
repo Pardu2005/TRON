@@ -113,6 +113,7 @@ function renderSessions() {
 
     if (countLabel) countLabel.textContent = `${sessions.length} ${sessions.length === 1 ? 'chat' : 'chats'}`;
     bindSessionEvents();
+    if (isChatUI()) updateHistoryDisplay();
 }
 
 function bindSessionEvents() {
@@ -810,9 +811,15 @@ document.addEventListener('DOMContentLoaded', function () {
     if (clearHistoryBtn) clearHistoryBtn.addEventListener('click', function () {
         history = [];
         sessionCount = 0;
-        updateStats();
-        updateHistoryDisplay();
-        refreshChatChrome();
+        if (isChatUI()) {
+            sessions = [];
+            activeSessionId = null;
+            startNewChat();
+        } else {
+            updateStats();
+            updateHistoryDisplay();
+            refreshChatChrome();
+        }
         showStatus('History cleared', 'info');
         setTimeout(() => clearStatus(), 2000);
     });
@@ -924,7 +931,8 @@ function addToHistory(mode, query, response) {
         query: query.substring(0, 50) + (query.length > 50 ? '...' : ''),
         fullQuery: query,
         timestamp: new Date().toLocaleTimeString(),
-        fullResponse: response
+        fullResponse: response,
+        sessionId: activeSessionId
     });
     if (history.length > 10) history.pop();
     sessionCount++;
@@ -936,6 +944,25 @@ function addToHistory(mode, query, response) {
 function updateHistoryDisplay() {
     const out = $('historyOutput');
     if (!out) return;
+
+    if (isChatUI() && sessions.length) {
+        out.innerHTML = sessions.map((session) => `
+            <div class="history-item" data-session-id="${session.id}">
+                <div class="history-meta">
+                    <span class="history-mode">${session.mode ? session.mode.toUpperCase() : 'CHAT'}</span>
+                    <span class="history-time">${formatSessionTime(session.updatedAt)}</span>
+                </div>
+                <p class="history-query">${escapeHtml(session.title)}</p>
+            </div>`).join('');
+        out.querySelectorAll('.history-item').forEach(el => {
+            el.addEventListener('click', function () {
+                const session = sessions.find((s) => s.id === this.dataset.sessionId);
+                if (session) switchSession(session.id);
+            });
+        });
+        return;
+    }
+
     if (history.length === 0) { out.innerHTML = emptyHistoryMarkup; return; }
     out.innerHTML = history.map((item, index) => `
         <div class="history-item" data-index="${index}">
@@ -943,14 +970,22 @@ function updateHistoryDisplay() {
                 <span class="history-mode">${item.mode}</span>
                 <span class="history-time">${item.timestamp}</span>
             </div>
-            <p class="history-query">${item.query}</p>
+            <p class="history-query">${escapeHtml(item.query)}</p>
         </div>`).join('');
     out.querySelectorAll('.history-item').forEach(el => {
         el.addEventListener('click', function () {
             const item = history[Number(this.dataset.index)];
-            if (item) loadHistoryItem(item.mode, item.fullQuery);
+            if (item) openHistoryEntry(item);
         });
     });
+}
+
+function openHistoryEntry(item) {
+    if (item && item.sessionId && sessions.some((s) => s.id === item.sessionId)) {
+        switchSession(item.sessionId);
+        return;
+    }
+    if (item) loadHistoryItem(item.mode, item.fullQuery);
 }
 
 function loadHistoryItem(mode, query) {
