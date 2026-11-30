@@ -8,6 +8,12 @@ let isListening = false;
 let speechSilenceTimer = null;
 let speechSynthesis = window.speechSynthesis;
 let currentUtterance = null;
+let preferredVoice = null;
+let speechToken = 0;
+let speechChunks = [];
+let speechChunkIndex = 0;
+let speechPauseTimer = null;
+let isReading = false;
 let history = [];
 let sessionCount = 0;
 let startTime = Date.now();
@@ -39,6 +45,169 @@ const chatWelcomeMarkup = `
     </div>`;
 
 const isChatUI = () => document.body.dataset.ui === 'chat';
+
+const emojiPattern = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu;
+
+function stripDecorations(text) {
+    return String(text || '')
+        .replace(emojiPattern, '')
+        .replace(/\*\*|__|~~|`/g, '')
+        .replace(/^[ \t]*[#>]+[ \t]*/gm, '')
+        .replace(/^[ \t]*[-*+•●▪◦][ \t]+/gm, '')
+        .replace(/[-–—]{2,}/g, '')
+        .replace(/[ \t]*[–—][ \t]*/g, ' ')
+        .replace(/[ \t]+-[ \t]+/g, ' ')
+        .replace(/^[ \t]*[/\\][ \t]+/gm, '')
+        .replace(/[ \t]+[/\\][ \t]+/g, ' ')
+        .replace(/[•●▪◦→←⇒✓✔★☆]/g, '')
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+        .replace(/[ \t]{2,}/g, ' ');
+}
+
+function cleanSpeechText(text) {
+    return stripDecorations(text)
+        .replace(/^\s*(?:Quiz Generated|Doubt Resolved|Code Analysis|Resume Analysis|Response)\s*[:\-.]?\s*/i, '')
+        .replace(/[/\\]+/g, ' ')
+        .replace(/[ \t]*\n[ \t]*/g, ' ')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+}
+
+function sanitizeResponseElement(root, removeHeaders = false) {
+    if (!root) return;
+
+    if (removeHeaders) {
+        root.querySelectorAll('h4, .intro-kicker').forEach((el) => {
+            const label = stripDecorations(el.textContent).trim();
+            if (/^(?:Quiz Generated|Doubt Resolved|Code Analysis|Resume Analysis|Response|(?:.*\s)?Solver Ready)$/i.test(label)) {
+                el.remove();
+            }
+        });
+    }
+
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    while (walker.nextNode()) {
+        const node = walker.currentNode;
+        const parent = node.parentElement;
+        if (parent && parent.closest('pre, code')) continue;
+        nodes.push(node);
+    }
+    nodes.forEach((node) => {
+        const cleaned = stripDecorations(node.nodeValue);
+        if (cleaned !== node.nodeValue) node.nodeValue = cleaned;
+    });
+}
+
+function collectSpeechText(root) {
+    if (!root) return '';
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let text = '';
+    while (walker.nextNode()) {
+        const node = walker.currentNode;
+        const parent = node.parentElement;
+        if (parent && parent.closest('pre, code')) continue;
+        text += (node.nodeValue || '') + ' ';
+    }
+    return text;
+}
+
+function pickNaturalVoice() {
+    const voices = (speechSynthesis && speechSynthesis.getVoices()) || [];
+    const english = voices.filter((voice) => /^en/i.test(voice.lang || ''));
+    const preferred = [
+        /natural/i,
+        /neural/i,
+        /aria/i,
+        /jenny/i,
+        /samantha/i,
+        /google uk english female/i,
+        /google us english/i,
+        /zira/i
+    ];
+    for (const pattern of preferred) {
+        const match = english.find((voice) => pattern.test(voice.name || ''));
+        if (match) return match;
+    }
+    return english.find((voice) => voice.localService) || english[0] || null;
+}
+
+function cachePreferredVoice() {
+    preferredVoice = pickNaturalVoice();
+}
+
+if (speechSynthesis) {
+    cachePreferredVoice();
+    if (typeof speechSynthesis.addEventListener === 'function') {
+        speechSynthesis.addEventListener('voiceschanged', cachePreferredVoice);
+    }
+}
+
+function splitSpeechChunks(text) {
+    const matches = String(text || '').match(/[^.!?]+(?:[.!?]+|$)/g) || [];
+    return matches.map((chunk) => chunk.trim()).filter(Boolean);
+}
+
+function stopReading() {
+    speechToken += 1;
+    if (speechPauseTimer) {
+        clearTimeout(speechPauseTimer);
+        speechPauseTimer = null;
+    }
+    if (speechSynthesis) speechSynthesis.cancel();
+    currentUtterance = null;
+    setReadingState(false);
+}
+
+function speakNextChunk(token) {
+    if (token !== speechToken) return;
+    if (speechChunkIndex >= speechChunks.length) {
+        currentUtterance = null;
+        setReadingState(false);
+        clearStatus();
+        return;
+    }
+
+    const chunk = speechChunks[speechChunkIndex];
+    speechChunkIndex += 1;
+    const isQuestion = /\?\s*$/.test(chunk);
+    const utterance = new SpeechSynthesisUtterance(chunk);
+    currentUtterance = utterance;
+
+    if (preferredVoice) {
+        try { utterance.voice = preferredVoice; } catch (error) { /* unsupported voice object */ }
+    }
+    utterance.rate = speechChunkIndex === 1 ? 0.96 : 1;
+    utterance.pitch = isQuestion ? 1.12 : 1.06;
+    utterance.volume = 1;
+
+    utterance.onend = () => {
+        if (token !== speechToken) return;
+        currentUtterance = null;
+        speechPauseTimer = setTimeout(() => {
+            speechPauseTimer = null;
+            speakNextChunk(token);
+        }, isQuestion ? 220 : 160);
+    };
+    utterance.onerror = () => {
+        if (token !== speechToken) return;
+        stopReading();
+    };
+
+    speechSynthesis.speak(utterance);
+}
+
+function getGeneratedResponseText() {
+    const out = $('responseOutput');
+    if (!out) return '';
+    if (!isChatUI()) return cleanSpeechText(out.innerText || out.textContent || '');
+
+    const bubbles = out.querySelectorAll('.assistant-message .chat-bubble');
+    if (!bubbles.length) return '';
+    const bubble = bubbles[bubbles.length - 1];
+    const content = bubble.querySelector('.prose') || bubble;
+    return cleanSpeechText(collectSpeechText(content));
+}
 
 function refreshChatChrome() {
     if (typeof renderSessions === 'function') renderSessions();
@@ -259,7 +428,12 @@ function appendChatMessage(role, content, textOnly = false, record = true) {
 
     const bubble = document.createElement('div');
     bubble.className = 'chat-bubble';
-    if (textOnly) bubble.textContent = content; else bubble.innerHTML = content;
+    if (textOnly) {
+        bubble.textContent = content;
+    } else {
+        bubble.innerHTML = content;
+        if (role === 'assistant') sanitizeResponseElement(bubble, true);
+    }
 
     el.appendChild(avatar);
     el.appendChild(bubble);
@@ -308,6 +482,7 @@ function setResponse(content) {
         appendChatMessage('assistant', content);
     } else {
         out.innerHTML = content;
+        sanitizeResponseElement(out);
     }
 }
 
@@ -374,15 +549,30 @@ function resetSpeechButtons() {
     if (label) label.textContent = 'Click to Speak';
 }
 
-function setMicListening(listening) {
+function updateMicAnimation() {
+    const active = isListening || isReading;
     const wrap = document.querySelector('.mic-control');
-    if (wrap) wrap.classList.toggle('listening', !!listening);
+    if (wrap) wrap.classList.toggle('listening', active);
     const btn = $('micBtn');
     if (btn) {
-        btn.classList.toggle('listening', !!listening);
+        btn.classList.toggle('listening', active);
         const icon = btn.querySelector('i');
         if (icon) icon.className = 'fas fa-microphone';
     }
+}
+
+function setMicListening(listening) {
+    updateMicAnimation();
+}
+
+function setReadingState(reading) {
+    isReading = !!reading;
+    const inputSection = $('inputSection');
+    if (inputSection) inputSection.classList.toggle('reading', isReading);
+    updateMicAnimation();
+
+    const btn = $('voiceBtn');
+    if (btn) btn.classList.toggle('reading', isReading);
 }
 
 function clearSpeechSilenceTimer() {
@@ -524,7 +714,6 @@ document.addEventListener('DOMContentLoaded', function () {
     const inputHint = $('inputHint');
     const submitOriginal = submitBtn ? submitBtn.innerHTML : '';
     const voiceBtn = $('voiceBtn');
-    const voiceOriginal = voiceBtn ? voiceBtn.innerHTML : '';
 
     updateCharCount();
     updateStats();
@@ -723,41 +912,26 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     if (voiceBtn) {
-        let isReading = false;
         voiceBtn.addEventListener('click', function () {
             if (isReading) {
-                speechSynthesis.cancel();
-                isReading = false;
-                voiceBtn.innerHTML = voiceOriginal;
-                voiceBtn.classList.remove('btn-danger');
-                voiceBtn.classList.add('btn-success');
+                stopReading();
                 clearStatus();
                 return;
             }
-            const text = responseOutput ? responseOutput.textContent : '';
-            if (!text.trim() || text.includes('No response yet')) { showStatus('No content to read', 'error'); return; }
+
+            const text = getGeneratedResponseText();
+            if (!text || text.includes('No response yet')) { showStatus('No content to read', 'error'); return; }
+
+            if (recognition && isListening) recognition.stop();
             if (currentUtterance) speechSynthesis.cancel();
-            currentUtterance = new SpeechSynthesisUtterance(text);
-            currentUtterance.rate = 0.9;
-            currentUtterance.pitch = 1;
-            currentUtterance.volume = 0.9;
-            currentUtterance.onstart = () => {
-                isReading = true;
-                voiceBtn.innerHTML = '<i class="fas fa-stop-circle"></i><span>Stop Reading</span>';
-                voiceBtn.classList.remove('btn-success');
-                voiceBtn.classList.add('btn-danger');
-                showStatus('🔊 Reading response aloud...', 'info', true);
-            };
-            const resetVoice = () => {
-                isReading = false;
-                voiceBtn.innerHTML = voiceOriginal;
-                voiceBtn.classList.remove('btn-danger');
-                voiceBtn.classList.add('btn-success');
-                clearStatus();
-            };
-            currentUtterance.onend = resetVoice;
-            currentUtterance.onerror = resetVoice;
-            speechSynthesis.speak(currentUtterance);
+
+            speechToken += 1;
+            speechChunks = splitSpeechChunks(text);
+            if (!speechChunks.length) speechChunks = [text];
+            speechChunkIndex = 0;
+
+            setReadingState(true);
+            speakNextChunk(speechToken);
         });
     }
 

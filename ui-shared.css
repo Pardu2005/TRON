@@ -303,9 +303,12 @@ body[data-ui="chat"] #micBtn { border-radius: 50%; }
 body[data-ui="chat"] .mode-text #micBtn { display: none; }
 
 body[data-ui="chat"] .mode-speech #queryInput,
-body[data-ui="chat"] .mode-speech #submitBtn { display: none; }
+body[data-ui="chat"] .mode-speech #submitBtn,
+body[data-ui="chat"] #inputSection.reading #queryInput,
+body[data-ui="chat"] #inputSection.reading #submitBtn { display: none; }
 
-body[data-ui="chat"] .mode-speech .mini-input {
+body[data-ui="chat"] .mode-speech .mini-input,
+body[data-ui="chat"] #inputSection.reading .mini-input {
     justify-content: flex-end;
     padding-left: 6px;
 }
@@ -316,14 +319,18 @@ body[data-ui="chat"] .mic-control {
     gap: 6px;
 }
 
-body[data-ui="chat"] .mode-speech .mic-control {
+body[data-ui="chat"] .mode-speech .mic-control,
+body[data-ui="chat"] #inputSection.reading .mic-control {
     position: absolute;
     left: 50%;
     top: 50%;
     transform: translate(-50%, -50%);
 }
 
-body[data-ui="chat"] .mode-speech #micBtn {
+body[data-ui="chat"] .mode-speech #micBtn,
+body[data-ui="chat"] #inputSection.reading #micBtn {
+    display: inline-grid !important;
+    place-items: center;
     width: 38px;
     height: 38px;
     min-width: 38px;
@@ -331,6 +338,12 @@ body[data-ui="chat"] .mode-speech #micBtn {
     color: #fff;
     background: linear-gradient(135deg, var(--red-soft), #930713);
     box-shadow: 0 6px 18px rgba(225, 29, 46, 0.35);
+}
+
+body[data-ui="chat"] #voiceBtn.reading {
+    color: #fff;
+    border-color: var(--red);
+    background: rgba(225, 29, 46, 0.3);
 }
 
 body[data-ui="chat"] .mode-hybrid #micBtn {
