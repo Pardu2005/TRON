@@ -497,12 +497,20 @@ class TRONAssistant:
             for question in answerable:
                 item = answers[question['number']]
                 explanation = (item.get('explanation') or '').strip()
+                correct_text = ''
+                for option_key, option_text in question['options']:
+                    if option_key == question['correct_key']:
+                        correct_text = option_text
+                        break
+                if not explanation and correct_text:
+                    explanation = f'The correct choice is {question["correct_key"]}: {correct_text}'
                 parts.append('<li class="quiz-answer">')
                 parts.append(
                     '<div class="quiz-answer-head">'
                     f'<span class="quiz-answer-q">Q{question["number"]}</span>'
                     f'<span class="quiz-answer-key">{item["key"]}</span>'
-                    '</div>'
+                    + (f'<span class="quiz-answer-text">{self._quiz_inline(correct_text)}</span>' if correct_text else '')
+                    + '</div>'
                 )
                 if explanation:
                     parts.append(f'<p class="quiz-explain">{self._quiz_inline(explanation)}</p>')

@@ -840,6 +840,7 @@ body[data-ui="chat"] .session-rail-close { display: grid; }
 .quiz-answer-head {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 8px;
 }
 
@@ -863,8 +864,18 @@ body[data-ui="chat"] .session-rail-close { display: grid; }
     text-align: center;
 }
 
+.quiz-answer-text {
+    flex: 1;
+    min-width: 0;
+    color: #f0e7e9;
+    font-size: calc(11px * var(--font-scale, 1));
+    line-height: 1.5;
+}
+
 .quiz-explain {
     margin: 6px 0 0;
+    padding-left: 9px;
+    border-left: 2px solid rgba(225, 29, 46, 0.4);
     color: #ddd2d5;
     font-size: calc(11px * var(--font-scale, 1));
     line-height: 1.65;
