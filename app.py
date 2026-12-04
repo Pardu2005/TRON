@@ -233,6 +233,9 @@ class TRONAssistant:
         return self._format_fallback(response)
 
     def _wrap_formatted_content(self, content, mode):
+        if mode == 'quiz':
+            # The quiz formatter already returns a fully styled sheet.
+            return content
         mode_config = {
             'quiz': {'color': 'cyan', 'icon': '🧠', 'title': 'Quiz Generated'},
             'doubt': {'color': 'purple', 'icon': '🤔', 'title': 'Doubt Resolved'},
@@ -254,32 +257,241 @@ class TRONAssistant:
         safe = response.replace('&','&amp;').replace('<','&lt;').replace('>','&gt;').replace('\n','<br>')
         return f'<div class="space-y-4"><div class="bg-gray-800 p-4 rounded border border-gray-600"><div class="prose prose-invert max-w-none"><p class="text-gray-200">{safe}</p></div></div></div>'
 
+    QUIZ_ANSWER_HEADING = re.compile(
+        r'^\s*(?:#{1,6}\s*)?(?:\*\*)?\s*'
+        r'(?:answer\s*key|answers?(?:\s*(?:&|and)\s*explanations?)?|correct\s+answers?|solutions?)'
+        r'\s*:?\s*(?:\*\*)?\s*$',
+        re.I
+    )
+
+    QUIZ_QUESTION_START = re.compile(
+        r'^\s*(?:\*\*)?\s*(?:Q(?:uestion)?\s*)?(\d{1,2})\s*[.):\-]\s*(?:\*\*)?\s*(.+?)\s*$',
+        re.I
+    )
+
+    QUIZ_OPTION = re.compile(
+        r'^\s*(?:[-*]\s*)?(?:\*\*)?\s*([A-Da-d])\s*[).:\-]\s*(?:\*\*)?\s*(.+?)\s*$'
+    )
+
+    QUIZ_INLINE_ANSWER = re.compile(
+        r'^\s*(?:\*\*)?\s*(?:correct\s+)?answer\s*[:\-]?\s*\(?\s*([A-Da-d])\s*\)?\s*(.*)$',
+        re.I
+    )
+
+    QUIZ_EXPLANATION = re.compile(
+        r'^\s*(?:\*\*)?\s*(?:explanation|reason|why)\s*[:\-]\s*(?:\*\*)?\s*(.*)$',
+        re.I
+    )
+
+    QUIZ_ANSWER_ITEM = re.compile(
+        r'^\s*(?:\*\*)?\s*(?:Q(?:uestion)?\s*)?(\d{1,2})\s*[.):\-]?\s*(?:\*\*)?\s*'
+        r'(?:(?:correct\s+)?answer\s*[:\-]?\s*)?(?:\*\*)?\s*([A-Da-d])\b\s*'
+        r'(?:\*\*)?\s*[—–\-:.)]*\s*(.*)$',
+        re.I
+    )
+
+    QUIZ_FENCE_LANGUAGES = re.compile(
+        r'^(?:python3?|py|javascript|js|typescript|ts|java|cpp|c\+\+|c|sql|html|css|bash|sh|json|text|plaintext)$',
+        re.I
+    )
+
+    QUIZ_CODE_LINE = re.compile(
+        r'^\s*(?:def |class |import |from |print\(|for |while |if |elif |else:|return\b|try:|except\b|with )'
+        r'|^\s*[A-Za-z_]\w*(?:\[[^\]]*\])?\s*=[^=]'
+        r'|^\s*[A-Za-z_][\w.]*\s*\([^)]*\)\s*$'
+        r'|^\s*#\s'
+    )
+
+    def _quiz_inline(self, text):
+        text = re.sub(r'\*\*(.+?)\*\*', r'\1', text or '')
+        text = re.sub(r'__(.+?)__', r'\1', text)
+        text = re.sub(r'^\*\*|\*\*$', '', text)
+        return self._escape_html(text.replace('`', '').strip())
+
+    def _clean_quiz_text(self, text):
+        text = (text or '').replace('\r\n', '\n').replace('\r', '\n')
+        text = re.sub(
+            r'<\s*/?\s*(?:details|summary|div|span|p|br|strong|b|em|i|ul|ol|li|h[1-6]|hr)\b[^>]*>',
+            '', text, flags=re.I
+        )
+        text = re.sub(r'^\s*#{1,6}\s*', '', text, flags=re.M)
+        text = re.sub(r'^\s*>\s*', '', text, flags=re.M)
+        text = re.sub(r'^\s*(?:here (?:are|is)|sure[,!]?|below (?:are|is)|this (?:quiz|set))\b[^\n]*\n?', '', text, flags=re.I)
+        text = re.sub(r'^\s*show answer\s*$', '', text, flags=re.I | re.M)
+        text = re.sub(r'\n{3,}', '\n\n', text)
+        return text.strip()
+
+    @staticmethod
+    def _split_quiz_sections(text):
+        lines = text.split('\n')
+        for index, line in enumerate(lines):
+            if TRONAssistant.QUIZ_ANSWER_HEADING.match(line):
+                return '\n'.join(lines[:index]), '\n'.join(lines[index + 1:])
+        return text, ''
+
+    def _parse_quiz_questions(self, text):
+        questions = []
+        current = None
+        in_code = False
+        in_explanation = False
+        code_lines = []
+
+        def flush_code():
+            if current is not None and code_lines:
+                current['code'].extend(code_lines)
+            code_lines.clear()
+
+        for raw_line in text.split('\n'):
+            line = raw_line.rstrip()
+            stripped = line.strip()
+
+            if stripped.startswith('```'):
+                in_code = not in_code
+                if not in_code:
+                    flush_code()
+                continue
+            if in_code:
+                code_lines.append(line)
+                continue
+            if not stripped:
+                in_explanation = False
+                continue
+            if self.QUIZ_FENCE_LANGUAGES.match(stripped):
+                continue
+
+            question_match = self.QUIZ_QUESTION_START.match(stripped)
+            option_match = None if question_match else self.QUIZ_OPTION.match(stripped)
+            answer_match = None if (question_match or option_match) else self.QUIZ_INLINE_ANSWER.match(stripped)
+            explanation_match = None if (question_match or option_match or answer_match) else self.QUIZ_EXPLANATION.match(stripped)
+
+            if question_match:
+                flush_code()
+                current = {
+                    'number': int(question_match.group(1)),
+                    'text': question_match.group(2).strip(' .:-'),
+                    'options': [],
+                    'code': [],
+                    'answer': None,
+                    'explanation': ''
+                }
+                questions.append(current)
+                in_explanation = False
+            elif option_match and current is not None:
+                flush_code()
+                current['options'].append((option_match.group(1).upper(), option_match.group(2).strip()))
+                in_explanation = False
+            elif answer_match and current is not None:
+                current['answer'] = answer_match.group(1).upper()
+                rest = answer_match.group(2).strip(' :—–-')
+                if rest:
+                    current['explanation'] = (current['explanation'] + ' ' + rest).strip()
+                in_explanation = False
+            elif explanation_match and current is not None:
+                current['explanation'] = (current['explanation'] + ' ' + explanation_match.group(1)).strip()
+                in_explanation = True
+            elif current is not None:
+                if in_explanation:
+                    current['explanation'] = (current['explanation'] + ' ' + stripped).strip()
+                elif not current['options'] and self.QUIZ_CODE_LINE.match(line):
+                    code_lines.append(line)
+                elif not current['options']:
+                    current['text'] = (current['text'] + ' ' + stripped).strip()
+
+        flush_code()
+        return questions
+
+    def _parse_quiz_answers(self, text):
+        answers = {}
+        if not text.strip():
+            return answers
+        current_number = None
+        for raw_line in text.split('\n'):
+            line = raw_line.strip()
+            if not line:
+                continue
+            item = self.QUIZ_ANSWER_ITEM.match(line)
+            if item:
+                current_number = int(item.group(1))
+                answers[current_number] = {
+                    'key': item.group(2).upper(),
+                    'explanation': item.group(3).strip(' :—–-')
+                }
+            elif current_number is not None:
+                answers[current_number]['explanation'] = (
+                    answers[current_number]['explanation'] + ' ' + line
+                ).strip()
+        return answers
+
     def _format_quiz_content(self, content):
-        lines = content.split('\n')
-        formatted_lines = []
-        question_count = 0
-        for line in lines:
-            line = line.strip()
-            if not line: continue
-            # Escape first, then apply markdown bold
-            safe = self._escape_html(line)
-            safe = re.sub(r'\*\*(.*?)\*\*', r'<strong class="text-cyan-300">\1</strong>', safe)
-            if any(m in line.lower() for m in ['question','q:','q.']) and not line.startswith(('a)','b)','c)','d)')):
-                question_count += 1
-                if question_count > 1: formatted_lines.append('</div>')
-                formatted_lines.append('<div class="question-block mt-4 p-3 bg-gray-700 rounded border border-cyan-500">')
-                formatted_lines.append(f'<strong class="text-cyan-300">Question {question_count}:</strong>')
-                formatted_lines.append(f'<p class="mt-2 text-gray-200">{safe}</p>')
-            elif line.startswith(('a)','b)','c)','d)','A)','B)','C)','D)')):
-                formatted_lines.append(f'<div class="option ml-4 mt-1 text-gray-300">• {safe}</div>')
-            elif 'answer' in line.lower():
-                formatted_lines.append('<div class="answer mt-2 p-2 bg-green-800 bg-opacity-50 rounded border border-green-500">')
-                formatted_lines.append(f'<strong class="text-green-300">{safe}</strong>')
-                formatted_lines.append('</div>')
-            else:
-                formatted_lines.append(f'<p class="text-gray-200">{safe}</p>')
-        if question_count > 0: formatted_lines.append('</div>')
-        return ''.join(formatted_lines)
+        cleaned = self._clean_quiz_text(content)
+        question_text, answer_text = self._split_quiz_sections(cleaned)
+        questions = self._parse_quiz_questions(question_text)
+        answers = self._parse_quiz_answers(answer_text)
+
+        if not questions:
+            safe = self._escape_html(cleaned).replace('\n', '<br>')
+            return f'<div class="quiz-sheet"><div class="quiz-fallback">{safe}</div></div>'
+
+        for question in questions:
+            if question['number'] not in answers and question['answer']:
+                answers[question['number']] = {
+                    'key': question['answer'],
+                    'explanation': question['explanation']
+                }
+
+        count = len(questions)
+        parts = [
+            '<div class="quiz-sheet">',
+            '<div class="quiz-head">',
+            '<span class="quiz-title">Quiz</span>',
+            f'<span class="quiz-meta">{count} question{"s" if count != 1 else ""} &middot; answers at the end</span>',
+            '</div>',
+            '<ol class="quiz-list">',
+        ]
+
+        for question in questions:
+            parts.append('<li class="quiz-item">')
+            parts.append(f'<p class="quiz-text">{self._quiz_inline(question["text"])}</p>')
+            if question['code']:
+                code = '\n'.join(question['code']).strip('\n')
+                parts.append(f'<pre class="quiz-code"><code>{self._escape_html(code)}</code></pre>')
+            if question['options']:
+                parts.append('<ul class="quiz-options">')
+                for key, option_text in question['options']:
+                    parts.append(
+                        '<li class="quiz-option">'
+                        f'<span class="quiz-opt-key">{key}</span>'
+                        f'<span class="quiz-opt-text">{self._quiz_inline(option_text)}</span>'
+                        '</li>'
+                    )
+                parts.append('</ul>')
+            parts.append('</li>')
+
+        parts.append('</ol>')
+
+        answered = [question for question in questions if question['number'] in answers]
+        if answered:
+            parts.append('<div class="quiz-answers">')
+            parts.append('<h5 class="quiz-answers-title">Answer Key</h5>')
+            parts.append('<ol class="quiz-answer-list">')
+            for question in answered:
+                item = answers[question['number']]
+                explanation = (item.get('explanation') or '').strip()
+                parts.append('<li class="quiz-answer">')
+                parts.append(
+                    '<div class="quiz-answer-head">'
+                    f'<span class="quiz-answer-q">Q{question["number"]}</span>'
+                    f'<span class="quiz-answer-key">{item["key"]}</span>'
+                    '</div>'
+                )
+                if explanation:
+                    parts.append(f'<p class="quiz-explain">{self._quiz_inline(explanation)}</p>')
+                parts.append('</li>')
+            parts.append('</ol>')
+            parts.append('</div>')
+
+        parts.append('</div>')
+        return ''.join(parts)
 
     def _format_explanation_content(self, content):
         # Escape HTML first, then apply markdown so tags aren't double-escaped

@@ -1,0 +1,14 @@
+.git
+.gitignore
+venv/
+.venv/
+__pycache__/
+*.pyc
+.env
+config_local.py
+uploads/
+projects/
+tron_history.csv
+tron_history.csv.xlsx
+tron_server.log
+.idea/
