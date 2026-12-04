@@ -204,7 +204,8 @@ function getGeneratedResponseText() {
 
     const bubbles = out.querySelectorAll('.assistant-message .chat-bubble');
     if (!bubbles.length) return '';
-    const bubble = bubbles[bubbles.length - 1];
+    const bubble = bubbles[bubbles.length - 1].cloneNode(true);
+    bubble.querySelectorAll('.quiz-answers, .quiz-reveal, .quiz-progress, .quiz-head').forEach((el) => el.remove());
     const content = bubble.querySelector('.prose') || bubble;
     return cleanSpeechText(collectSpeechText(content));
 }
@@ -324,7 +325,7 @@ function switchSession(id) {
     if (out) {
         out.innerHTML = '';
         if (session.messages.length) {
-            session.messages.forEach((msg) => appendChatMessage(msg.role, msg.content, !!msg.textOnly, false));
+            session.messages.forEach((msg, index) => appendChatMessage(msg.role, msg.content, !!msg.textOnly, false, index));
         } else {
             out.innerHTML = chatWelcomeMarkup;
         }
@@ -415,12 +416,13 @@ function closeSessionRail() {
     toggleSessionRail(false);
 }
 
-function appendChatMessage(role, content, textOnly = false, record = true) {
+function appendChatMessage(role, content, textOnly = false, record = true, messageIndex = null) {
     const out = $('responseOutput');
     if (!out || !isChatUI()) return;
 
     const el = document.createElement('div');
     el.className = `chat-message ${role}-message`;
+    if (messageIndex !== null) el.dataset.messageIndex = String(messageIndex);
 
     const avatar = document.createElement('span');
     avatar.className = 'chat-avatar';
@@ -444,6 +446,7 @@ function appendChatMessage(role, content, textOnly = false, record = true) {
         const session = activeSession() || createSession('New chat', false);
         session.messages.push({ role: role, content: content, textOnly: !!textOnly });
         session.updatedAt = Date.now();
+        el.dataset.messageIndex = String(session.messages.length - 1);
         const userMessages = session.messages.filter((msg) => msg.role === 'user');
         if (role === 'user' && userMessages.length === 1) {
             const rawTitle = String(textOnly ? content : content.replace(/<[^>]*>/g, ''));
@@ -452,6 +455,82 @@ function appendChatMessage(role, content, textOnly = false, record = true) {
         renderSessions();
     }
 }
+
+function quizSheetOf(el) {
+    return el && typeof el.closest === 'function' ? el.closest('.quiz-sheet') : null;
+}
+
+function persistQuizState(sheet) {
+    if (!sheet || !isChatUI()) return;
+    const messageEl = sheet.closest('.chat-message');
+    const session = activeSession();
+    if (!messageEl || !session || messageEl.dataset.messageIndex === undefined) return;
+    const index = Number(messageEl.dataset.messageIndex);
+    const bubble = messageEl.querySelector('.chat-bubble');
+    if (bubble && session.messages[index]) session.messages[index].content = bubble.innerHTML;
+}
+
+function updateQuizProgress(sheet) {
+    const total = Number(sheet.dataset.total || 0);
+    const answered = sheet.querySelectorAll('.quiz-item.answered').length;
+    const label = sheet.querySelector('.quiz-progress');
+    if (label) label.textContent = `${answered} of ${total} answered`;
+    const reveal = sheet.querySelector('.quiz-reveal');
+    if (reveal && total > 0 && answered >= total) reveal.hidden = false;
+}
+
+function answerQuizOption(option) {
+    if (!option || option.tagName !== 'BUTTON') return;
+    const item = option.closest('.quiz-item');
+    const sheet = quizSheetOf(option);
+    if (!item || !sheet || item.classList.contains('answered')) return;
+    if (!item.querySelector('.quiz-option[data-correct="1"]')) return;
+
+    const isCorrect = option.dataset.correct === '1';
+    item.classList.add('answered');
+    item.classList.toggle('is-correct', isCorrect);
+    item.classList.toggle('is-wrong', !isCorrect);
+    option.classList.add(isCorrect ? 'correct' : 'wrong');
+    option.setAttribute('aria-pressed', 'true');
+
+    if (!isCorrect) {
+        const correctOption = item.querySelector('.quiz-option[data-correct="1"]');
+        if (correctOption) correctOption.classList.add('correct');
+    }
+
+    item.querySelectorAll('.quiz-option').forEach((btn) => {
+        if (btn.tagName === 'BUTTON') btn.disabled = true;
+    });
+
+    updateQuizProgress(sheet);
+    persistQuizState(sheet);
+}
+
+function toggleQuizAnswers(button) {
+    const sheet = quizSheetOf(button);
+    if (!sheet) return;
+    const answers = sheet.querySelector('.quiz-answers');
+    if (!answers) return;
+    const willShow = answers.hidden;
+    answers.hidden = !willShow;
+    sheet.classList.toggle('answers-open', willShow);
+    button.textContent = willShow ? 'Hide Answers' : 'Show Answers';
+    button.setAttribute('aria-expanded', String(willShow));
+    if (willShow) answers.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    persistQuizState(sheet);
+}
+
+document.addEventListener('click', (event) => {
+    const target = event.target;
+    if (!target || typeof target.closest !== 'function') return;
+    const option = target.closest('.quiz-option');
+    if (option) {
+        answerQuizOption(option);
+        return;
+    }
+    const reveal = target.closest('.quiz-reveal-btn');
+    if (reveal) toggleQuizAnswers(reveal);
+});
 
 function showThinking() {
     if (!isChatUI()) return;

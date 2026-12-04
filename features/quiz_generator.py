@@ -1,7 +1,7 @@
 def generate_quiz(chat, topic: str) -> str:
     prompt = f"""You are TRON, an expert quiz creator.
 
-Create exactly 5 multiple-choice questions on the topic: {topic}
+Create exactly 10 multiple-choice questions on the topic: {topic}
 
 Follow this output format exactly (plain text, no markdown, no HTML, no emojis):
 
@@ -17,12 +17,12 @@ B) <option>
 C) <option>
 D) <option>
 
-(continue for Q3, Q4 and Q5)
+(continue for Q3 to Q10)
 
 ANSWER KEY
 1. <correct letter> - <one or two sentence explanation>
 2. <correct letter> - <one or two sentence explanation>
-(continue for 3, 4 and 5)
+(continue for 3 to 10)
 
 Rules:
 - Exactly four options per question, labelled A) B) C) D).

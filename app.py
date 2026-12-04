@@ -140,7 +140,7 @@ class ResponseHandler:
                 response = self.client.chat.completions.create(
                     model=NVIDIA_MODEL,
                     messages=self.history,
-                    max_tokens=2000,
+                    max_tokens=3200,
                     temperature=0.7,
                     extra_body={"chat_template_kwargs": {"enable_thinking": False}},
                 )
@@ -439,12 +439,22 @@ class TRONAssistant:
                     'explanation': question['explanation']
                 }
 
+        answerable = []
+        for question in questions:
+            answer_key = (answers.get(question['number']) or {}).get('key')
+            option_keys = [option_key for option_key, _ in question['options']]
+            question['correct_key'] = answer_key if answer_key in option_keys else None
+            if question['correct_key']:
+                answerable.append(question)
+
         count = len(questions)
+        total = len(answerable)
         parts = [
-            '<div class="quiz-sheet">',
+            f'<div class="quiz-sheet" data-total="{total}">',
             '<div class="quiz-head">',
             '<span class="quiz-title">Quiz</span>',
-            f'<span class="quiz-meta">{count} question{"s" if count != 1 else ""} &middot; answers at the end</span>',
+            f'<span class="quiz-meta">{count} question{"s" if count != 1 else ""} &middot; tap an option to answer</span>',
+            f'<span class="quiz-progress">0 of {total} answered</span>',
             '</div>',
             '<ol class="quiz-list">',
         ]
@@ -458,23 +468,33 @@ class TRONAssistant:
             if question['options']:
                 parts.append('<ul class="quiz-options">')
                 for key, option_text in question['options']:
-                    parts.append(
-                        '<li class="quiz-option">'
+                    label = (
                         f'<span class="quiz-opt-key">{key}</span>'
                         f'<span class="quiz-opt-text">{self._quiz_inline(option_text)}</span>'
-                        '</li>'
                     )
+                    if question['correct_key']:
+                        correct_attr = ' data-correct="1"' if key == question['correct_key'] else ''
+                        parts.append(
+                            f'<li><button type="button" class="quiz-option" data-key="{key}"{correct_attr}>'
+                            f'{label}</button></li>'
+                        )
+                    else:
+                        parts.append(f'<li><div class="quiz-option quiz-option-static">{label}</div></li>')
                 parts.append('</ul>')
             parts.append('</li>')
 
         parts.append('</ol>')
 
-        answered = [question for question in questions if question['number'] in answers]
-        if answered:
-            parts.append('<div class="quiz-answers">')
+        if answerable:
+            parts.append(
+                '<div class="quiz-reveal" hidden>'
+                '<button type="button" class="quiz-reveal-btn" aria-expanded="false">Show Answers</button>'
+                '</div>'
+            )
+            parts.append('<div class="quiz-answers" hidden>')
             parts.append('<h5 class="quiz-answers-title">Answer Key</h5>')
             parts.append('<ol class="quiz-answer-list">')
-            for question in answered:
+            for question in answerable:
                 item = answers[question['number']]
                 explanation = (item.get('explanation') or '').strip()
                 parts.append('<li class="quiz-answer">')
