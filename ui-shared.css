@@ -929,7 +929,9 @@ body[data-ui="chat"] .session-rail-close { display: grid; }
         text-align: left;
     }
 
-    .chat-feed { overscroll-behavior: contain; }
+    /* Let the chat's overscroll chain to the page so Chrome's native
+       pull-to-refresh gesture works at the top of the conversation. */
+    .chat-feed { overscroll-behavior-y: auto; }
     .quiz-option { min-height: 40px; padding: 9px 10px; }
     .quiz-reveal-btn { padding: 11px 22px; }
     .quiz-answer + .quiz-answer { margin-top: 10px; padding-top: 10px; }
