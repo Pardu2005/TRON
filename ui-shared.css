@@ -902,3 +902,52 @@ body[data-ui="chat"] .session-rail-close { display: grid; }
     .quiz-item::before { left: 10px; top: 11px; width: 22px; height: 22px; }
     .quiz-answers { padding: 12px; }
 }
+
+/* ---- Phone / touch layout ---- */
+@media (max-width: 760px) {
+    body[data-ui="chat"] .session-rail {
+        width: min(320px, 88vw);
+        padding-bottom: calc(12px + env(safe-area-inset-bottom));
+        overscroll-behavior: contain;
+    }
+    body[data-ui="chat"] .session-rail .new-chat-btn { padding: 12px; }
+    body[data-ui="chat"] .session-item { padding: 12px 10px; }
+    /* Always show per-session delete on touch (no hover state). */
+    body[data-ui="chat"] .session-item .session-delete { opacity: 1; width: 30px; height: 30px; }
+
+    body[data-ui="chat"] .session-rail-close,
+    body[data-ui="chat"] .drawer-close,
+    body[data-ui="chat"] .icon-btn { width: 38px; height: 38px; }
+
+    body[data-ui="chat"] .mode-select-trigger { min-height: 38px; padding: 8px 10px; }
+    body[data-ui="chat"] .mode-select-option { padding: 10px 12px; }
+
+    body[data-ui="chat"] .voice-slot {
+        left: 2px;
+        right: 2px;
+        max-width: none;
+        text-align: left;
+    }
+
+    .chat-feed { overscroll-behavior: contain; }
+    .quiz-option { min-height: 40px; padding: 9px 10px; }
+    .quiz-reveal-btn { padding: 11px 22px; }
+    .quiz-answer + .quiz-answer { margin-top: 10px; padding-top: 10px; }
+}
+
+@media (max-width: 480px) {
+    .quiz-item { padding: 11px 10px 11px 34px; }
+    .quiz-item::before { left: 8px; top: 10px; width: 20px; height: 20px; font-size: 9px; }
+    .quiz-text { font-size: calc(12px * var(--font-scale, 1)); }
+    .quiz-options { gap: 6px; }
+    .quiz-answer-head { gap: 6px; }
+    .quiz-answer-text, .quiz-explain { font-size: calc(12px * var(--font-scale, 1)); }
+    .quiz-reveal-btn { width: 100%; }
+    .quiz-answers { padding: 11px; }
+}
+
+/* Smooth, native-feeling taps on phones. */
+button, .quiz-option, .feature-btn, .mini-btn, .mini-send, .history-toggle {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}

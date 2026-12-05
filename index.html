@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#050506">
     <title>TRON — AI Assistant</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -28,6 +28,11 @@
         }
 
         * { box-sizing: border-box; }
+
+        html {
+            -webkit-text-size-adjust: 100%;
+            text-size-adjust: 100%;
+        }
 
         body {
             margin: 0;
@@ -369,6 +374,19 @@
         }
 
         .user-message .chat-bubble { border-color: rgba(225,29,46,0.42); background: #20080e; }
+
+        /* Only the user's query keeps a box; TRON's reply reads on the page background. */
+        .assistant-message { width: 100%; max-width: 100%; }
+        .assistant-message .chat-bubble {
+            flex: 1;
+            min-width: 0;
+            padding: 2px 0 4px;
+            border: 0;
+            border-radius: 0;
+            background: transparent;
+            box-shadow: none;
+        }
+
         .chat-bubble .intro-block { border-color: var(--red-soft); }
         .chat-bubble .intro-kicker { color: var(--red-soft); }
         .chat-bubble .info-card { border-color: var(--line-red); background: rgba(225,29,46,0.07); }
@@ -543,15 +561,93 @@
         ::-webkit-scrollbar-thumb { background: rgba(225,29,46,0.35); border-radius: 8px; }
 
         @media (max-width: 760px) {
-            .topbar { padding: 9px 14px; }
+            .topbar {
+                padding: max(8px, env(safe-area-inset-top)) 12px 8px;
+                min-height: 0;
+                gap: 8px;
+                flex-wrap: nowrap;
+                border-radius: 0 0 18px 18px;
+            }
+            .topbar-left { flex: 1; min-width: 0; gap: 8px; flex-wrap: nowrap; }
+            .topbar-right { gap: 6px; flex-wrap: nowrap; }
             .brand small, .compact-stats { display: none; }
-            .module-bar, .live-bar { width: calc(100% - 24px); }
-            .module-bar { justify-content: flex-start; }
-            .chat-shell { padding: 10px 12px 14px; }
-            .chat-feed { padding: 18px 16px; }
-            .chat-message { max-width: 92%; }
-            .composer-wrap { padding: 8px 12px 12px; }
-            .voice-slot { left: 12px; }
+            .brand strong { font-size: 15px; }
+            .status-chip { display: none; }
+            .active-pill {
+                max-width: 120px;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                font-size: calc(9px * var(--font-scale));
+            }
+            .input-mode-select { padding: 6px 8px; font-size: calc(9px * var(--font-scale)); }
+            .history-toggle { padding: 8px 9px; min-height: 38px; min-width: 38px; justify-content: center; }
+            .history-toggle span:not(.history-badge) { display: none; }
+
+            .module-bar, .live-bar { width: calc(100% - 20px); }
+            .module-bar {
+                justify-content: flex-start;
+                margin-top: 8px;
+                padding: 5px;
+                gap: 4px;
+                scrollbar-width: none;
+                -webkit-overflow-scrolling: touch;
+            }
+            .module-bar::-webkit-scrollbar { display: none; }
+            .feature-btn { padding: 9px 14px; min-height: 38px; }
+
+            .chat-shell { padding: 8px 10px 10px; }
+            .chat-room { width: 100%; }
+            .chat-feed { padding: 12px 4px; gap: 12px; overscroll-behavior: contain; }
+            .chat-message { max-width: 96%; gap: 8px; }
+            .assistant-message { max-width: 100%; }
+            .chat-avatar { width: 30px; height: 30px; border-radius: 10px; font-size: calc(12px * var(--font-scale)); }
+            .chat-bubble { padding: 11px 13px; border-radius: 15px; }
+            .chat-welcome { max-width: 100%; padding: 0 10px; }
+            .composer-wrap { padding: 6px 2px calc(8px + env(safe-area-inset-bottom)); }
+            .mini-input { height: 46px; padding: 0 6px 0 14px; }
+            .input-field { font-size: 16px; } /* prevents iOS auto-zoom on focus */
+            .mini-btn { width: 38px; height: 38px; min-width: 38px; font-size: calc(13px * var(--font-scale)); }
+            .mini-send { width: 38px; height: 38px; font-size: calc(13px * var(--font-scale)); }
+            .voice-slot { left: 2px; right: 2px; max-width: none; text-align: left; }
+
+            .history-drawer {
+                width: 100%;
+                max-width: 100%;
+                height: 100dvh;
+                padding: 18px 16px calc(18px + env(safe-area-inset-bottom));
+                border-radius: 0;
+                overscroll-behavior: contain;
+            }
+        }
+
+        @media (max-width: 560px) {
+            .active-pill { display: none; }
+            .input-mode-select { padding: 6px 7px; }
+            .chat-shell { padding: 6px 8px 8px; }
+            .chat-message { max-width: 100%; }
+            .chat-avatar { display: none; }
+            .assistant-message { width: 100%; max-width: 100%; }
+            .user-message { max-width: 88%; }
+            .user-message .chat-bubble { width: auto; }
+
+            /* Two-column module grid so all four names stay visible on narrow phones. */
+            .module-bar {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                justify-content: stretch;
+                gap: 6px;
+                padding: 6px;
+                border-radius: 16px;
+                overflow: visible;
+            }
+            .feature-btn {
+                width: 100%;
+                padding: 9px 8px;
+                font-size: calc(10px * var(--font-scale));
+                text-align: center;
+            }
+            .live-label { display: none; }
         }
 
         @media (prefers-reduced-motion: reduce) {
