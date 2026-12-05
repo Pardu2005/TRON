@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
     <meta name="theme-color" content="#050506">
     <title>TRON — AI Assistant</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -561,6 +561,7 @@
         ::-webkit-scrollbar-thumb { background: rgba(225,29,46,0.35); border-radius: 8px; }
 
         @media (max-width: 760px) {
+            body { height: var(--app-height, 100dvh); }
             .topbar {
                 padding: max(8px, env(safe-area-inset-top)) 12px 8px;
                 min-height: 0;
@@ -599,6 +600,7 @@
             .chat-shell { padding: 8px 10px 10px; }
             .chat-room { width: 100%; }
             .chat-feed { padding: 12px 4px; gap: 12px; overscroll-behavior: contain; }
+            body.keyboard-open .chat-feed { min-height: 0; }
             .chat-message { max-width: 96%; gap: 8px; }
             .assistant-message { max-width: 100%; }
             .chat-avatar { width: 30px; height: 30px; border-radius: 10px; font-size: calc(12px * var(--font-scale)); }
@@ -648,6 +650,12 @@
                 text-align: center;
             }
             .live-label { display: none; }
+        }
+
+        /* Short viewports (landscape phones or an open keyboard) must never push
+           the composer or module bar off screen. */
+        @media (max-height: 520px) {
+            .chat-feed { min-height: 0; }
         }
 
         @media (prefers-reduced-motion: reduce) {

@@ -1249,3 +1249,46 @@ function loadHistoryItem(mode, query) {
     showStatus(`Loaded previous ${mode} query`, 'info');
     setTimeout(() => clearStatus(), 2000);
 }
+
+/* Keep the phone layout inside the visible area while the on-screen keyboard is open,
+   so the module bar (and the rest of the header) stay reachable and tappable. */
+(function syncMobileViewport() {
+    const vv = window.visualViewport;
+    if (!vv || !isChatUI()) return;
+
+    const mobile = window.matchMedia('(max-width: 760px)');
+    let frame = 0;
+
+    function apply() {
+        frame = 0;
+        if (!mobile.matches) {
+            document.documentElement.style.removeProperty('--app-height');
+            document.body.classList.remove('keyboard-open');
+            return;
+        }
+
+        // A virtual keyboard shrinks the visual viewport by much more than the
+        // mobile browser's address bar (which is ~50-80px). Ignore pinch zoom.
+        const keyboardOpen = vv.scale <= 1.05 && vv.height < window.innerHeight - 120;
+        document.body.classList.toggle('keyboard-open', keyboardOpen);
+
+        if (keyboardOpen) {
+            document.documentElement.style.setProperty('--app-height', `${Math.round(vv.height)}px`);
+            // iOS may pan the page to reveal the focused field; snap back so the
+            // topbar and modules stay on screen instead of being pushed away.
+            if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+        } else {
+            document.documentElement.style.removeProperty('--app-height');
+        }
+    }
+
+    function schedule() {
+        if (!frame) frame = requestAnimationFrame(apply);
+    }
+
+    vv.addEventListener('resize', schedule);
+    vv.addEventListener('scroll', schedule);
+    if (mobile.addEventListener) mobile.addEventListener('change', schedule);
+    window.addEventListener('orientationchange', () => setTimeout(schedule, 180));
+    apply();
+})();
