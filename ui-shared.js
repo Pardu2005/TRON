@@ -1441,14 +1441,14 @@ function loadHistoryItem(mode, query) {
 })();
 
 /* ============================================================
-   Cross-chat reference: @mention autocomplete to pull context
+   Cross-chat reference: @mention multi-select to pull context
    from previous chat sessions into the current query.
    ============================================================ */
 
 let mentionDropdown = null;
-let mentionSessions = [];
-let mentionActiveIndex = -1;
-let mentionQuery = '';
+let mentionAllSessions = [];      // All available sessions (filtered)
+let mentionSelectedIds = new Set(); // Currently selected session IDs
+let mentionSearchTerm = '';       // Current search filter
 
 function syncSessionToBackend(session) {
     if (!session) return;
@@ -1476,96 +1476,183 @@ renderSessions = function() {
     syncAllSessionsToBackend();
 };
 
-function showMentionDropdown(inputEl, searchTerm) {
-    // Filter sessions (excluding current active session)
+function showMentionDropdown(inputEl) {
     const active = activeSession();
-    mentionSessions = sessions
-        .filter(s => s.id !== (active?.id))
-        .filter(s => searchTerm.length === 0 || s.title.toLowerCase().includes(searchTerm.toLowerCase()))
-        .slice(0, 8);
+    // Get all sessions except current
+    const available = sessions.filter(s => s.id !== (active?.id));
     
-    if (!mentionSessions.length) {
+    if (!available.length) {
         hideMentionDropdown();
         return;
     }
     
+    mentionAllSessions = available;
+    mentionSelectedIds.clear();
+    mentionSearchTerm = '';
+    
+    // Parse existing mentions from input
+    try {
+        const existing = JSON.parse(inputEl.dataset.mentionSessions || '[]');
+        existing.forEach(id => mentionSelectedIds.add(id));
+    } catch {}
+    
     if (!mentionDropdown) {
         mentionDropdown = document.createElement('div');
         mentionDropdown.className = 'mention-dropdown';
-        mentionDropdown.setAttribute('role', 'listbox');
-        mentionDropdown.setAttribute('aria-label', 'Select chat to reference');
+        mentionDropdown.setAttribute('role', 'dialog');
+        mentionDropdown.setAttribute('aria-label', 'Select chats to reference');
         document.body.appendChild(mentionDropdown);
     }
     
-    mentionDropdown.innerHTML = mentionSessions.map((session, index) => `
-        <div class="mention-option" role="option" data-index="${index}" data-session-id="${session.id}" tabindex="-1">
-            <span class="mention-icon"><i class="fas ${sessionIcon(session.mode)}"></i></span>
-            <span class="mention-title">${escapeHtml(session.title)}</span>
-            <span class="mention-meta">${session.mode ? session.mode.toUpperCase() : 'CHAT'} · ${formatSessionTime(session.updatedAt)}</span>
-        </div>
-    `).join('');
-    
-    mentionActiveIndex = -1;
-    
-    // Position dropdown near the @ symbol
-    const rect = inputEl.getBoundingClientRect();
-    const atPos = getAtPosition(inputEl);
-    mentionDropdown.style.left = (atPos.left + window.scrollX) + 'px';
-    mentionDropdown.style.top = (atPos.bottom + window.scrollY + 4) + 'px';
+    renderMentionDropdown(inputEl);
+    positionMentionDropdown(inputEl);
     mentionDropdown.classList.add('show');
     
-    // Add click handlers
-    mentionDropdown.querySelectorAll('.mention-option').forEach(opt => {
-        opt.addEventListener('click', () => selectMention(opt.dataset.sessionId));
+    // Focus search input
+    setTimeout(() => {
+        const searchInput = mentionDropdown.querySelector('.mention-search');
+        if (searchInput) searchInput.focus();
+    }, 50);
+}
+
+function renderMentionDropdown(inputEl) {
+    const active = activeSession();
+    const filtered = mentionAllSessions.filter(s => 
+        mentionSearchTerm.length === 0 || 
+        s.title.toLowerCase().includes(mentionSearchTerm.toLowerCase())
+    );
+    
+    const selectedCount = mentionSelectedIds.size;
+    
+    mentionDropdown.innerHTML = `
+        <div class="mention-header">
+            <div class="mention-search-wrap">
+                <i class="fas fa-search"></i>
+                <input type="text" class="mention-search" placeholder="Search chats..." aria-label="Search chats">
+            </div>
+            <div class="mention-selected-count">
+                ${selectedCount} chat${selectedCount !== 1 ? 's' : ''} selected
+            </div>
+        </div>
+        <div class="mention-list" role="listbox" aria-multiselectable="true">
+            ${filtered.map((session, index) => {
+                const isSelected = mentionSelectedIds.has(session.id);
+                return `
+                <div class="mention-option ${isSelected ? 'selected' : ''}" 
+                     role="option" 
+                     aria-selected="${isSelected}"
+                     data-session-id="${session.id}" 
+                     tabindex="0">
+                    <label class="mention-checkbox">
+                        <input type="checkbox" ${isSelected ? 'checked' : ''} aria-hidden="true">
+                        <span class="checkmark"></span>
+                    </label>
+                    <span class="mention-icon"><i class="fas ${sessionIcon(session.mode)}"></i></span>
+                    <div class="mention-info">
+                        <span class="mention-title">${escapeHtml(session.title)}</span>
+                        <span class="mention-meta">${session.mode ? session.mode.toUpperCase() : 'CHAT'} · ${formatSessionTime(session.updatedAt)}</span>
+                    </div>
+                </div>
+            `}).join('')}
+        </div>
+        <div class="mention-footer">
+            <button type="button" class="mention-btn mention-btn-clear" ${selectedCount === 0 ? 'disabled' : ''}>Clear</button>
+            <button type="button" class="mention-btn mention-btn-done" ${selectedCount === 0 ? 'disabled' : ''}>Done (${selectedCount})</button>
+        </div>
+    `;
+    
+    // Search input handler
+    const searchInput = mentionDropdown.querySelector('.mention-search');
+    searchInput.addEventListener('input', (e) => {
+        mentionSearchTerm = e.target.value;
+        renderMentionDropdown(inputEl);
+        positionMentionDropdown(inputEl);
     });
+    
+    // Option click handlers
+    mentionDropdown.querySelectorAll('.mention-option').forEach(opt => {
+        opt.addEventListener('click', (e) => {
+            // Allow clicking anywhere on the option (including checkbox/label)
+            // to toggle selection
+            toggleMentionSelection(opt.dataset.sessionId, inputEl);
+        });
+        opt.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                toggleMentionSelection(opt.dataset.sessionId, inputEl);
+            }
+        });
+    });
+    
+    // Footer buttons
+    const clearBtn = mentionDropdown.querySelector('.mention-btn-clear');
+    clearBtn.addEventListener('click', () => {
+        mentionSelectedIds.clear();
+        renderMentionDropdown(inputEl);
+        positionMentionDropdown(inputEl);
+    });
+    
+    const doneBtn = mentionDropdown.querySelector('.mention-btn-done');
+    doneBtn.addEventListener('click', () => {
+        applyMentions(inputEl);
+    });
+}
+
+function toggleMentionSelection(sessionId, inputEl) {
+    if (mentionSelectedIds.has(sessionId)) {
+        mentionSelectedIds.delete(sessionId);
+    } else {
+        mentionSelectedIds.add(sessionId);
+    }
+    renderMentionDropdown(inputEl);
+    positionMentionDropdown(inputEl);
+}
+
+function applyMentions(inputEl) {
+    const text = inputEl.value;
+    const lastAt = text.lastIndexOf('@');
+    if (lastAt === -1) {
+        hideMentionDropdown();
+        return;
+    }
+    
+    const before = text.substring(0, lastAt);
+    const after = text.substring(inputEl.selectionStart);
+    
+    // Build chips for all selected sessions
+    const chips = Array.from(mentionSelectedIds).map(id => {
+        const session = sessions.find(s => s.id === id);
+        return session ? ` @[${escapeHtml(session.title)}] ` : '';
+    }).join('');
+    
+    inputEl.value = before + chips + after;
+    inputEl.focus();
+    updateCharCount();
+    
+    // Store all selected IDs
+    inputEl.dataset.mentionSessions = JSON.stringify(Array.from(mentionSelectedIds));
+    
+    hideMentionDropdown();
 }
 
 function hideMentionDropdown() {
     if (mentionDropdown) {
         mentionDropdown.classList.remove('show');
-        mentionSessions = [];
-        mentionActiveIndex = -1;
+        mentionAllSessions = [];
+        mentionSelectedIds.clear();
+        mentionSearchTerm = '';
     }
 }
 
-function getAtPosition(inputEl) {
-    // Create a temporary span to measure position of @mention
-    const text = inputEl.value.substring(0, inputEl.selectionStart);
-    const lastAt = text.lastIndexOf('@');
-    if (lastAt === -1) return { left: 0, bottom: 0 };
-    
-    // Approximate position - in a real implementation you'd measure text
-    // For now, position near the input
+function positionMentionDropdown(inputEl) {
     const rect = inputEl.getBoundingClientRect();
-    return { left: rect.left + 12, bottom: rect.bottom };
-}
-
-function selectMention(sessionId) {
-    const session = sessions.find(s => s.id === sessionId);
-    if (!session) return;
-    
-    const input = $('queryInput');
-    if (!input) return;
-    
-    // Replace the @searchTerm with a visual chip
-    const text = input.value;
-    const lastAt = text.lastIndexOf('@');
-    if (lastAt === -1) return;
-    
-    const before = text.substring(0, lastAt);
-    const after = text.substring(input.selectionStart);
-    const chip = ` @[${escapeHtml(session.title)}] `;
-    input.value = before + chip + after;
-    input.focus();
-    updateCharCount();
-    
-    // Store the reference for sending
-    input.dataset.mentionSessions = JSON.stringify([
-        ...(JSON.parse(input.dataset.mentionSessions || '[]')),
-        sessionId
-    ]);
-    
-    hideMentionDropdown();
+    mentionDropdown.style.left = (rect.left + window.scrollX) + 'px';
+    mentionDropdown.style.top = (rect.bottom + window.scrollY + 4) + 'px';
+    // Ensure dropdown doesn't go off screen
+    const dropdownRect = mentionDropdown.getBoundingClientRect();
+    if (dropdownRect.right > window.innerWidth - 8) {
+        mentionDropdown.style.left = (window.innerWidth - dropdownRect.width - 8 + window.scrollX) + 'px';
+    }
 }
 
 function extractMentions(inputEl) {
@@ -1578,6 +1665,7 @@ function extractMentions(inputEl) {
 
 function clearMentions(inputEl) {
     inputEl.dataset.mentionSessions = '[]';
+    mentionSelectedIds.clear();
 }
 
 // Initialize mention autocomplete on queryInput
