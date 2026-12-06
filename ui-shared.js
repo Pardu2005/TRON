@@ -1505,8 +1505,34 @@ function showMentionDropdown(inputEl, searchTerm) {
     mentionActiveIndex = -1;
     
     const rect = inputEl.getBoundingClientRect();
+    const viewportHeight = window.innerHeight;
+    const dropdownMaxHeight = Math.min(300, viewportHeight * 0.4);
+    mentionDropdown.style.maxHeight = dropdownMaxHeight + 'px';
+    
+    // Position above input by default
+    const spaceAbove = rect.top;
+    const spaceBelow = viewportHeight - rect.bottom;
+    const prefersAbove = spaceAbove >= dropdownMaxHeight || spaceAbove > spaceBelow;
+    
     mentionDropdown.style.left = (rect.left + window.scrollX) + 'px';
-    mentionDropdown.style.top = (rect.bottom + window.scrollY + 4) + 'px';
+    mentionDropdown.style.right = 'auto';
+    
+    if (prefersAbove) {
+        mentionDropdown.style.top = 'auto';
+        mentionDropdown.style.bottom = (viewportHeight - rect.top + window.scrollY + 4) + 'px';
+        mentionDropdown.classList.add('mention-dropdown--above');
+    } else {
+        mentionDropdown.style.top = (rect.bottom + window.scrollY + 4) + 'px';
+        mentionDropdown.style.bottom = 'auto';
+        mentionDropdown.classList.remove('mention-dropdown--above');
+    }
+    
+    // Ensure horizontal bounds
+    const dropdownWidth = 340;
+    if (rect.left + dropdownWidth > window.innerWidth - 8) {
+        mentionDropdown.style.left = (window.innerWidth - dropdownWidth - 8 + window.scrollX) + 'px';
+    }
+    
     mentionDropdown.classList.add('show');
     
     mentionDropdown.querySelectorAll('.mention-option').forEach(opt => {
