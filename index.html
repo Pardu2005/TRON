@@ -418,6 +418,91 @@
             to { transform: rotate(360deg); }
         }
 
+        /* Mention autocomplete dropdown */
+        .mention-dropdown {
+            position: fixed;
+            z-index: 100;
+            min-width: 280px;
+            max-width: 360px;
+            background: rgba(8, 4, 6, 0.96);
+            border: 1px solid var(--line-red);
+            border-radius: 12px;
+            box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(225, 29, 46, 0.15);
+            overflow: hidden;
+            opacity: 0;
+            transform: translateY(-8px);
+            pointer-events: none;
+            transition: opacity 0.12s ease, transform 0.12s ease;
+            font-family: 'Manrope', 'Inter', system-ui, -apple-system, sans-serif;
+        }
+
+        .mention-dropdown.show {
+            opacity: 1;
+            transform: translateY(0);
+            pointer-events: auto;
+        }
+
+        .mention-option {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 12px;
+            cursor: pointer;
+            transition: background 0.08s ease;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+        }
+
+        .mention-option:last-child { border-bottom: none; }
+        .mention-option:hover, .mention-option.active {
+            background: rgba(225, 29, 46, 0.12);
+        }
+
+        .mention-icon {
+            width: 28px;
+            height: 28px;
+            display: grid;
+            place-items: center;
+            border-radius: 8px;
+            background: rgba(225, 29, 46, 0.15);
+            color: var(--red-soft);
+            font-size: 12px;
+            flex-shrink: 0;
+        }
+
+        .mention-title {
+            flex: 1;
+            min-width: 0;
+            font-weight: 500;
+            font-size: 13px;
+            color: var(--text);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .mention-meta {
+            font-size: 10px;
+            color: var(--muted);
+            white-space: nowrap;
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* Mention chip in input */
+        .composer-wrap .mention-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 2px 8px 2px 6px;
+            border: 1px solid var(--line-red-bright);
+            border-radius: 999px;
+            background: rgba(225, 29, 46, 0.15);
+            color: var(--red-soft);
+            font-size: 12px;
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 500;
+            white-space: nowrap;
+        }
+
         .chat-message { display: flex; align-items: flex-start; gap: 11px; max-width: 78%; }
         .user-message { align-self: flex-end; flex-direction: row-reverse; }
 

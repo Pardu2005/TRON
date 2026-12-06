@@ -939,7 +939,11 @@ document.addEventListener('DOMContentLoaded', function () {
             }
 
             appendChatMessage('user', query || 'Analyze my uploaded resume.', true);
-            if (queryInput) { queryInput.value = ''; updateCharCount(); }
+            if (queryInput) { 
+                queryInput.value = ''; 
+                clearMentions(queryInput);
+                updateCharCount(); 
+            }
 
             if (isChatUI()) {
                 showThinking();
@@ -949,10 +953,29 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             this.disabled = true;
 
+            // Extract mentioned session IDs from the input
+            const mentionSessionIds = extractMentions(queryInput);
+            // Also parse @[Session Name] chips from the query text
+            const chipMatches = query.match(/@\[([^\]]+)\]/g) || [];
+            chipMatches.forEach(match => {
+                const title = match.slice(2, -1); // Remove @[ and ]
+                const session = sessions.find(s => s.title === title);
+                if (session && !mentionSessionIds.includes(session.id)) {
+                    mentionSessionIds.push(session.id);
+                }
+            });
+            // Remove the mention chips from the query sent to AI (they're for reference only)
+            const cleanQuery = query.replace(/@\[[^\]]+\]\s*/g, '').trim();
+
             fetch('/api/process', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ mode: currentMode, query: query, input_mode: inputMode })
+                body: JSON.stringify({ 
+                    mode: currentMode, 
+                    query: cleanQuery, 
+                    input_mode: inputMode,
+                    context_session_ids: mentionSessionIds
+                })
             })
             .then(res => res.json())
             .then(data => {
@@ -1416,3 +1439,212 @@ function loadHistoryItem(mode, query) {
         });
     }
 })();
+
+/* ============================================================
+   Cross-chat reference: @mention autocomplete to pull context
+   from previous chat sessions into the current query.
+   ============================================================ */
+
+let mentionDropdown = null;
+let mentionSessions = [];
+let mentionActiveIndex = -1;
+let mentionQuery = '';
+
+function syncSessionToBackend(session) {
+    if (!session) return;
+    fetch('/api/sessions/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            session_id: session.id,
+            title: session.title,
+            mode: session.mode,
+            messages: session.messages,
+            updatedAt: session.updatedAt
+        })
+    }).catch(() => {}); // Silent fail - offline/optional
+}
+
+function syncAllSessionsToBackend() {
+    sessions.forEach(syncSessionToBackend);
+}
+
+// Call sync when sessions change
+const originalRenderSessions = renderSessions;
+renderSessions = function() {
+    originalRenderSessions.apply(this, arguments);
+    syncAllSessionsToBackend();
+};
+
+function showMentionDropdown(inputEl, searchTerm) {
+    // Filter sessions (excluding current active session)
+    const active = activeSession();
+    mentionSessions = sessions
+        .filter(s => s.id !== (active?.id))
+        .filter(s => searchTerm.length === 0 || s.title.toLowerCase().includes(searchTerm.toLowerCase()))
+        .slice(0, 8);
+    
+    if (!mentionSessions.length) {
+        hideMentionDropdown();
+        return;
+    }
+    
+    if (!mentionDropdown) {
+        mentionDropdown = document.createElement('div');
+        mentionDropdown.className = 'mention-dropdown';
+        mentionDropdown.setAttribute('role', 'listbox');
+        mentionDropdown.setAttribute('aria-label', 'Select chat to reference');
+        document.body.appendChild(mentionDropdown);
+    }
+    
+    mentionDropdown.innerHTML = mentionSessions.map((session, index) => `
+        <div class="mention-option" role="option" data-index="${index}" data-session-id="${session.id}" tabindex="-1">
+            <span class="mention-icon"><i class="fas ${sessionIcon(session.mode)}"></i></span>
+            <span class="mention-title">${escapeHtml(session.title)}</span>
+            <span class="mention-meta">${session.mode ? session.mode.toUpperCase() : 'CHAT'} · ${formatSessionTime(session.updatedAt)}</span>
+        </div>
+    `).join('');
+    
+    mentionActiveIndex = -1;
+    
+    // Position dropdown near the @ symbol
+    const rect = inputEl.getBoundingClientRect();
+    const atPos = getAtPosition(inputEl);
+    mentionDropdown.style.left = (atPos.left + window.scrollX) + 'px';
+    mentionDropdown.style.top = (atPos.bottom + window.scrollY + 4) + 'px';
+    mentionDropdown.classList.add('show');
+    
+    // Add click handlers
+    mentionDropdown.querySelectorAll('.mention-option').forEach(opt => {
+        opt.addEventListener('click', () => selectMention(opt.dataset.sessionId));
+    });
+}
+
+function hideMentionDropdown() {
+    if (mentionDropdown) {
+        mentionDropdown.classList.remove('show');
+        mentionSessions = [];
+        mentionActiveIndex = -1;
+    }
+}
+
+function getAtPosition(inputEl) {
+    // Create a temporary span to measure position of @mention
+    const text = inputEl.value.substring(0, inputEl.selectionStart);
+    const lastAt = text.lastIndexOf('@');
+    if (lastAt === -1) return { left: 0, bottom: 0 };
+    
+    // Approximate position - in a real implementation you'd measure text
+    // For now, position near the input
+    const rect = inputEl.getBoundingClientRect();
+    return { left: rect.left + 12, bottom: rect.bottom };
+}
+
+function selectMention(sessionId) {
+    const session = sessions.find(s => s.id === sessionId);
+    if (!session) return;
+    
+    const input = $('queryInput');
+    if (!input) return;
+    
+    // Replace the @searchTerm with a visual chip
+    const text = input.value;
+    const lastAt = text.lastIndexOf('@');
+    if (lastAt === -1) return;
+    
+    const before = text.substring(0, lastAt);
+    const after = text.substring(input.selectionStart);
+    const chip = ` @[${escapeHtml(session.title)}] `;
+    input.value = before + chip + after;
+    input.focus();
+    updateCharCount();
+    
+    // Store the reference for sending
+    input.dataset.mentionSessions = JSON.stringify([
+        ...(JSON.parse(input.dataset.mentionSessions || '[]')),
+        sessionId
+    ]);
+    
+    hideMentionDropdown();
+}
+
+function extractMentions(inputEl) {
+    try {
+        return JSON.parse(inputEl.dataset.mentionSessions || '[]');
+    } catch {
+        return [];
+    }
+}
+
+function clearMentions(inputEl) {
+    inputEl.dataset.mentionSessions = '[]';
+}
+
+// Initialize mention autocomplete on queryInput
+function initMentionAutocomplete() {
+    const input = $('queryInput');
+    if (!input) return;
+    
+    input.dataset.mentionSessions = '[]';
+    
+    input.addEventListener('input', function() {
+        const text = this.value;
+        const cursorPos = this.selectionStart;
+        
+        // Find the last @ before cursor
+        const beforeCursor = text.substring(0, cursorPos);
+        const lastAt = beforeCursor.lastIndexOf('@');
+        
+        if (lastAt !== -1 && lastAt === beforeCursor.length - 1 || 
+            (lastAt !== -1 && /^\s*$/.test(beforeCursor.substring(lastAt + 1)))) {
+            // Check if we're in a mention (not in a chip already)
+            const afterAt = beforeCursor.substring(lastAt + 1);
+            if (!afterAt.includes('[') && !afterAt.includes(']')) {
+                const searchTerm = afterAt.trim();
+                showMentionDropdown(this, searchTerm);
+                return;
+            }
+        }
+        hideMentionDropdown();
+    });
+    
+    input.addEventListener('keydown', function(e) {
+        if (!mentionDropdown || !mentionDropdown.classList.contains('show')) return;
+        
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            mentionActiveIndex = Math.min(mentionActiveIndex + 1, mentionSessions.length - 1);
+            updateMentionHighlight();
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            mentionActiveIndex = Math.max(mentionActiveIndex - 1, -1);
+            updateMentionHighlight();
+        } else if (e.key === 'Enter' && mentionActiveIndex >= 0) {
+            e.preventDefault();
+            selectMention(mentionSessions[mentionActiveIndex].id);
+        } else if (e.key === 'Escape') {
+            hideMentionDropdown();
+        }
+    });
+    
+    // Close dropdown when clicking outside
+    document.addEventListener('click', function(e) {
+        if (mentionDropdown && !mentionDropdown.contains(e.target) && e.target !== input) {
+            hideMentionDropdown();
+        }
+    });
+}
+
+function updateMentionHighlight() {
+    if (!mentionDropdown) return;
+    mentionDropdown.querySelectorAll('.mention-option').forEach((opt, index) => {
+        opt.classList.toggle('active', index === mentionActiveIndex);
+    });
+}
+
+// Initialize on DOM ready
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initMentionAutocomplete);
+} else {
+    initMentionAutocomplete();
+}

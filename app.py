@@ -640,6 +640,35 @@ def ping():
     return jsonify({'status': 'pong', 'timestamp': datetime.now().isoformat()})
 
 
+def build_context_from_sessions(context_session_ids):
+    """Build context string from referenced sessions."""
+    if not context_session_ids:
+        return ""
+    
+    context_parts = []
+    for sid in context_session_ids:
+        session = server_sessions.get(sid)
+        if not session:
+            continue
+        messages = session.get('messages', [])
+        if not messages:
+            continue
+        
+        # Build a readable summary of the session
+        context_parts.append(f"\n--- Previous Chat: \"{session.get('title', 'Unnamed')}\" ({session.get('mode', 'chat')}) ---")
+        for msg in messages[-10:]:  # Last 10 messages to avoid token bloat
+            role = msg.get('role', 'unknown')
+            content = msg.get('content', '')
+            # Strip HTML for cleaner context
+            import re
+            clean_content = re.sub(r'<[^>]+>', '', content)
+            clean_content = clean_content[:500]  # Limit per message
+            context_parts.append(f"{role.capitalize()}: {clean_content}")
+        context_parts.append("--- End of Previous Chat ---\n")
+    
+    return "\n".join(context_parts)
+
+
 @app.route('/api/process', methods=['POST'])
 def process_query():
     try:
@@ -653,8 +682,9 @@ def process_query():
         mode = data.get('mode')
         query = data.get('query', '')
         input_mode = data.get('input_mode', 'text')  # text | speech | hybrid
+        context_session_ids = data.get('context_session_ids', [])  # List of session IDs to include as context
 
-        logger.info(f"Processing: mode={mode}, input_mode={input_mode}, query length={len(query)}")
+        logger.info(f"Processing: mode={mode}, input_mode={input_mode}, query length={len(query)}, context_sessions={len(context_session_ids)}")
 
         mode_map = {
             'quiz': ("Quiz Generator", quiz_generator.generate_quiz),
@@ -676,6 +706,11 @@ def process_query():
                 return jsonify({'error': 'Please upload a resume file first.', 'status': 'error'}), 400
             if not query.strip():
                 query = "Provide a complete analysis of this resume."
+
+        # Build context from referenced sessions
+        context = build_context_from_sessions(context_session_ids)
+        if context:
+            query = f"{context}\n\nCurrent query: {query}"
 
         mode_name, handler = mode_map[mode]
 
@@ -794,6 +829,92 @@ def resume_status():
         'has_resume': bool(resume_text and resume_text.strip()),
         'filename': getattr(resume_analyzer, 'LOADED_RESUME_NAME', None)
     })
+
+
+# In-memory session storage for cross-chat references (mirrors frontend sessions)
+# Format: { session_id: { 'title': str, 'mode': str, 'messages': [{role, content}], 'updatedAt': int } }
+server_sessions = {}
+
+
+def register_session(session_id, title, mode, messages, updated_at):
+    """Called by frontend to sync session state to server for cross-chat references."""
+    server_sessions[session_id] = {
+        'title': title,
+        'mode': mode,
+        'messages': messages,
+        'updatedAt': updated_at
+    }
+    # Keep only last 50 sessions
+    if len(server_sessions) > 50:
+        oldest = min(server_sessions.keys(), key=lambda k: server_sessions[k]['updatedAt'])
+        del server_sessions[oldest]
+
+
+@app.route('/api/sessions', methods=['GET'])
+def list_sessions():
+    """List all sessions available for cross-chat reference."""
+    try:
+        sessions_list = []
+        for sid, data in server_sessions.items():
+            sessions_list.append({
+                'id': sid,
+                'title': data.get('title', 'Unnamed chat'),
+                'mode': data.get('mode'),
+                'messageCount': len(data.get('messages', [])),
+                'updatedAt': data.get('updatedAt')
+            })
+        # Sort by most recent first
+        sessions_list.sort(key=lambda x: x.get('updatedAt', 0), reverse=True)
+        return jsonify({'sessions': sessions_list, 'status': 'success'})
+    except Exception as e:
+        logger.error(f"List sessions error: {e}", exc_info=True)
+        return jsonify({'error': str(e), 'status': 'error'}), 500
+
+
+@app.route('/api/sessions/<session_id>', methods=['GET'])
+def get_session(session_id):
+    """Get full message history for a specific session."""
+    try:
+        session = server_sessions.get(session_id)
+        if not session:
+            return jsonify({'error': 'Session not found', 'status': 'error'}), 404
+        return jsonify({
+            'session': {
+                'id': session_id,
+                'title': session.get('title'),
+                'mode': session.get('mode'),
+                'messages': session.get('messages', []),
+                'updatedAt': session.get('updatedAt')
+            },
+            'status': 'success'
+        })
+    except Exception as e:
+        logger.error(f"Get session error: {e}", exc_info=True)
+        return jsonify({'error': str(e), 'status': 'error'}), 500
+
+
+@app.route('/api/sessions/register', methods=['POST'])
+def register_session_endpoint():
+    """Register/update a session from the frontend."""
+    try:
+        data = request.get_json()
+        if not data:
+            return jsonify({'error': 'No data received', 'status': 'error'}), 400
+        
+        session_id = data.get('session_id')
+        title = data.get('title', 'Unnamed chat')
+        mode = data.get('mode')
+        messages = data.get('messages', [])
+        updated_at = data.get('updatedAt', int(time.time() * 1000))
+        
+        if not session_id:
+            return jsonify({'error': 'session_id required', 'status': 'error'}), 400
+        
+        register_session(session_id, title, mode, messages, updated_at)
+        return jsonify({'status': 'success'})
+    except Exception as e:
+        logger.error(f"Register session error: {e}", exc_info=True)
+        return jsonify({'error': str(e), 'status': 'error'}), 500
 
 
 @app.route('/api/history', methods=['GET'])
