@@ -1292,3 +1292,127 @@ function loadHistoryItem(mode, query) {
     window.addEventListener('orientationchange', () => setTimeout(schedule, 180));
     apply();
 })();
+
+/* Chrome's native pull-to-refresh does not fire inside this fixed-height chat
+   shell, so the feed implements the same gesture: pull down at the top of the
+   conversation, release past the threshold, and the page reloads. */
+(function setupChatPullToRefresh() {
+    if (!isChatUI()) return;
+    if (!('ontouchstart' in window)) return;
+
+    const feed = document.getElementById('responseOutput');
+    const room = document.querySelector('.chat-room');
+    const pull = document.getElementById('pullRefresh');
+    if (!feed || !room || !pull) return;
+
+    const label = pull.querySelector('.pull-refresh-label');
+    const mobile = window.matchMedia('(max-width: 900px)');
+    if (!mobile.matches) return;
+
+    const ARM_AT = 52;       // visual pixels that arm the refresh
+    const MAX_OFFSET = 92;   // furthest the indicator travels
+    const RESISTANCE = 0.62; // finger pixels -> visual pixels
+
+    let startX = 0;
+    let startY = 0;
+    let offset = 0;
+    let tracking = false;
+    let pulling = false;
+    let busy = false;
+    let suppressUntil = 0;
+
+    function paint(next) {
+        offset = next;
+        room.style.setProperty('--pull-offset', `${next}px`);
+        room.style.setProperty('--pull-angle', `${Math.round(next * 4.5)}deg`);
+
+        const armed = next >= ARM_AT;
+        room.classList.toggle('armed', armed);
+        label.textContent = armed ? 'Release to refresh' : 'Pull to refresh';
+    }
+
+    function reset() {
+        if (busy) return;
+        tracking = false;
+        pulling = false;
+        offset = 0;
+        room.classList.remove('pulling', 'armed');
+        room.style.removeProperty('--pull-offset');
+        room.style.removeProperty('--pull-angle');
+        pull.setAttribute('aria-hidden', 'true');
+        label.textContent = 'Pull to refresh';
+    }
+
+    function refresh() {
+        if (busy) return;
+        busy = true;
+        tracking = false;
+        pulling = false;
+        room.classList.remove('pulling', 'armed');
+        room.classList.add('refreshing');
+        room.style.removeProperty('--pull-offset');
+        room.style.removeProperty('--pull-angle');
+        label.textContent = 'Refreshing…';
+        pull.setAttribute('aria-hidden', 'false');
+        if (navigator.vibrate) navigator.vibrate(12);
+        window.setTimeout(() => window.location.reload(), 260);
+    }
+
+    feed.addEventListener('touchstart', (event) => {
+        if (busy || event.touches.length !== 1) return;
+        if (feed.scrollTop > 0) return;
+        startX = event.touches[0].clientX;
+        startY = event.touches[0].clientY;
+        tracking = true;
+        pulling = false;
+    }, { passive: true });
+
+    feed.addEventListener('touchmove', (event) => {
+        if (!tracking || busy || event.touches.length !== 1) return;
+
+        const touch = event.touches[0];
+        const dy = touch.clientY - startY;
+        const dx = Math.abs(touch.clientX - startX);
+
+        if (!pulling) {
+            if (feed.scrollTop > 0 || dy <= 0) { tracking = false; return; }
+            if (dy < 6) return;
+            if (dx > dy * 1.25) { tracking = false; return; } // horizontal swipe
+            pulling = true;
+            room.classList.add('pulling');
+            pull.setAttribute('aria-hidden', 'false');
+        }
+
+        if (feed.scrollTop > 0 || dy <= 0) { reset(); return; }
+
+        event.preventDefault();
+        const next = Math.min(MAX_OFFSET, Math.round(dy * RESISTANCE));
+        paint(next);
+        if (next > 10) suppressUntil = performance.now() + 650;
+    }, { passive: false });
+
+    feed.addEventListener('touchend', () => {
+        if (!tracking || busy) return;
+        if (pulling && offset >= ARM_AT) {
+            refresh();
+        } else {
+            reset();
+        }
+    }, { passive: true });
+
+    feed.addEventListener('touchcancel', reset, { passive: true });
+
+    // A pull must not also activate the card or link under the finger.
+    feed.addEventListener('click', (event) => {
+        if (performance.now() > suppressUntil) return;
+        suppressUntil = 0;
+        event.preventDefault();
+        event.stopPropagation();
+    }, true);
+
+    if (mobile.addEventListener) {
+        mobile.addEventListener('change', () => {
+            if (!mobile.matches) reset();
+        });
+    }
+})();

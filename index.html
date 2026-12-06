@@ -323,6 +323,7 @@
         }
 
         .chat-room {
+            position: relative;
             width: min(980px, 100%);
             min-height: 0;
             display: flex;
@@ -343,6 +344,78 @@
             flex-direction: column;
             gap: 15px;
             background: transparent;
+        }
+
+        /* The fixed-height chat shell stops Chrome's native pull-to-refresh,
+           so the feed owns the gesture and reloads the page itself. */
+        body[data-ui="chat"] .chat-room > .chat-feed {
+            overscroll-behavior-y: contain;
+        }
+
+        .pull-refresh {
+            position: absolute;
+            top: 4px;
+            left: 50%;
+            z-index: 7;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 12px 6px 9px;
+            border: 1px solid var(--line-red);
+            border-radius: 999px;
+            background: rgba(8, 4, 6, 0.94);
+            color: var(--muted);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: calc(9px * var(--font-scale));
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            white-space: nowrap;
+            pointer-events: none;
+            opacity: 0;
+            transform: translate(-50%, -46px);
+            transition: opacity 0.16s ease, transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+            will-change: transform, opacity;
+        }
+
+        .chat-room.pulling .pull-refresh {
+            opacity: 1;
+            transform: translate(-50%, min(calc(var(--pull-offset, 0px) - 40px), 10px));
+            transition: opacity 0.1s ease;
+        }
+
+        .chat-room.armed .pull-refresh {
+            color: var(--text);
+            border-color: var(--line-red-bright);
+            box-shadow: 0 8px 24px rgba(225, 29, 46, 0.22);
+        }
+
+        .chat-room.refreshing .pull-refresh {
+            opacity: 1;
+            color: var(--text);
+            border-color: var(--line-red-bright);
+            transform: translate(-50%, 6px);
+        }
+
+        .pull-refresh-ring {
+            width: 15px;
+            height: 15px;
+            border: 2px solid rgba(255, 255, 255, 0.16);
+            border-top-color: var(--red-soft);
+            border-radius: 50%;
+            transform: rotate(var(--pull-angle, 0deg));
+        }
+
+        .chat-room.armed .pull-refresh-ring {
+            border-right-color: var(--red-soft);
+        }
+
+        .chat-room.refreshing .pull-refresh-ring {
+            border-right-color: var(--red-soft);
+            animation: tronPullSpin 0.7s linear infinite;
+        }
+
+        @keyframes tronPullSpin {
+            to { transform: rotate(360deg); }
         }
 
         .chat-message { display: flex; align-items: flex-start; gap: 11px; max-width: 78%; }
@@ -707,6 +780,10 @@
 
         <main class="chat-shell">
             <section class="chat-room">
+                <div id="pullRefresh" class="pull-refresh" role="status" aria-live="polite" aria-hidden="true">
+                    <span class="pull-refresh-ring" aria-hidden="true"></span>
+                    <span class="pull-refresh-label">Pull to refresh</span>
+                </div>
                 <div id="responseOutput" class="chat-feed">
                     <div class="chat-welcome">
                         <div class="chat-welcome-mark"><i class="fas fa-bolt"></i></div>
