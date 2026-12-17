@@ -1056,7 +1056,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (fileBtn && resumeFile) {
         // fileBtn is a <label for="resumeFile"> — native label activation opens the
-        // even on iOS/Android where programmatic input.click() is blocked.
+        // file picker even on iOS/Android where programmatic input.click() is blocked.
         fileBtn.addEventListener('keydown', function (e) {
             if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
@@ -1076,17 +1076,13 @@ document.addEventListener('DOMContentLoaded', function () {
                 return;
             }
 
-            showStatus(`⬆️ Uploading "${file.name}" (${Math.max(1, Math.round(file.size / 1024))} KB)...`, 'info', true);
+            showStatus(`⬆️ Uploading "${file.name}"...`, 'info', true);
             const form = new FormData();
             form.append('file', file, file.name);
 
-            const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-            const timer = controller ? setTimeout(() => controller.abort(), 120000) : null;
-
             fetch('/api/upload', {
                 method: 'POST',
-                body: form,
-                signal: controller ? controller.signal : undefined
+                body: form
             })
                 .then(res => res.text().then(text => {
                     let data = {};
@@ -1111,12 +1107,14 @@ document.addEventListener('DOMContentLoaded', function () {
                     setTimeout(() => clearStatus(), 4000);
                 })
                 .catch(err => {
-                    let msg = err && err.name === 'AbortError'
-                        ? 'Upload timed out. The server may be waking up — please try again.'
-                        : 'Upload failed: ' + (err && err.message ? err.message : 'network error') + '. Please check your connection and try again.';
+                    // 'Failed to fetch' means a network-level error (DNS, connection blocked, etc.)
+                    const msg = err && err.message && err.message.includes('Failed to fetch')
+                        ? 'Network error — could not reach the server. Check your connection and try again.'
+                        : err && err.message
+                            ? 'Upload failed: ' + err.message
+                            : 'Upload failed: network error. Please check your connection and try again.';
                     showStatus('❌ ' + msg, 'error');
-                })
-                .finally(() => { if (timer) clearTimeout(timer); });
+                });
         });
     }
 
