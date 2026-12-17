@@ -972,13 +972,15 @@
                                 <input id="queryInput" class="input-field" type="text" placeholder="Message TRON" autocomplete="off">
                                 <div class="mini-actions">
                                     <button id="micBtn" class="mini-btn" title="Voice input"><i class="fas fa-microphone"></i></button>
-                                    <button id="fileBtn" class="mini-btn hidden" title="Upload resume"><i class="fas fa-paperclip"></i></button>
+                                    <button id="fileBtn" class="mini-btn" title="Upload resume">
+                                    <i class="fas fa-paperclip"></i>
+                                    <input id="resumeFile" type="file" accept=".pdf,.doc,.docx">
+                                </button>
                                     <button id="voiceBtn" class="mini-btn" title="Read output"><i class="fas fa-volume-up"></i></button>
                                     <button id="submitBtn" class="mini-send" title="Send"><i class="fas fa-arrow-up"></i></button>
                                 </div>
                             </div>
                         </div>
-                        <input id="resumeFile" type="file" class="hidden" accept=".pdf,.doc,.docx">
                         <div id="voiceStatus" class="voice-slot"></div>
                     </div>
                 </div>

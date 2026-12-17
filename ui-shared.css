@@ -4,17 +4,17 @@
 
 .hidden { display: none !important; }
 
-/* File input: overlay on fileBtn for reliable mobile taps */
-input[type="file"].hidden {
-    position: absolute !important;
-    inset: 0 !important;
-    width: 100% !important;
-    height: 100% !important;
-    padding: 0 !important;
-    margin: 0 !important;
-    opacity: 0 !important;
-    cursor: pointer !important;
-    z-index: 10 !important;
+/* File input inside fileBtn: full overlay for reliable mobile taps */
+#fileBtn input[type="file"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    opacity: 0;
+    cursor: pointer;
+    z-index: 1;
 }
 
 .input-text-area,
