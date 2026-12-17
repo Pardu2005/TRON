@@ -1055,7 +1055,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     if (fileBtn && resumeFile) {
-        fileBtn.addEventListener('click', function () { resumeFile.click(); });
+        // fileBtn no longer needs click handler — resumeFile overlays it
         resumeFile.addEventListener('change', function () {
             const file = this.files[0];
             if (!file) return;
