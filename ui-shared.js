@@ -1055,15 +1055,47 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     if (fileBtn && resumeFile) {
-        // fileBtn no longer needs click handler — resumeFile overlays it
+        // fileBtn is a <label for="resumeFile"> — native label activation opens the
+        // even on iOS/Android where programmatic input.click() is blocked.
+        fileBtn.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                resumeFile.click();
+            }
+        });
+
         resumeFile.addEventListener('change', function () {
             const file = this.files[0];
+            this.value = '';
             if (!file) return;
-            showStatus(`⬆️ Uploading "${file.name}"...`, 'info', true);
+
+            const ext = (file.name.split('.').pop() || '').toLowerCase();
+            if (!['pdf', 'doc', 'docx'].includes(ext)) {
+                showStatus('❌ Unsupported file type. Please upload a PDF, DOC, or DOCX file.', 'error');
+                setTimeout(() => clearStatus(), 4000);
+                return;
+            }
+
+            showStatus(`⬆️ Uploading "${file.name}" (${Math.max(1, Math.round(file.size / 1024))} KB)...`, 'info', true);
             const form = new FormData();
-            form.append('file', file);
-            fetch('/api/upload', { method: 'POST', body: form })
-                .then(res => res.json())
+            form.append('file', file, file.name);
+
+            const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            const timer = controller ? setTimeout(() => controller.abort(), 120000) : null;
+
+            fetch('/api/upload', {
+                method: 'POST',
+                body: form,
+                signal: controller ? controller.signal : undefined
+            })
+                .then(res => res.text().then(text => {
+                    let data = {};
+                    try { data = text ? JSON.parse(text) : {}; } catch (e) { data = { message: text }; }
+                    if (!res.ok || data.status === 'error') {
+                        throw new Error(data.message || data.error || `Server error (${res.status})`);
+                    }
+                    return data;
+                }))
                 .then(data => {
                     if (data.status === 'success') {
                         showStatus(`✅ Uploaded "${file.name}". Ask me anything about this resume.`, 'success');
@@ -1078,8 +1110,13 @@ document.addEventListener('DOMContentLoaded', function () {
                     }
                     setTimeout(() => clearStatus(), 4000);
                 })
-                .catch(err => showStatus('❌ Upload failed: ' + err.message, 'error'));
-            this.value = '';
+                .catch(err => {
+                    let msg = err && err.name === 'AbortError'
+                        ? 'Upload timed out. The server may be waking up — please try again.'
+                        : 'Upload failed: ' + (err && err.message ? err.message : 'network error') + '. Please check your connection and try again.';
+                    showStatus('❌ ' + msg, 'error');
+                })
+                .finally(() => { if (timer) clearTimeout(timer); });
         });
     }
 

@@ -4,17 +4,19 @@
 
 .hidden { display: none !important; }
 
-/* File input inside fileBtn: full overlay for reliable mobile taps */
-#fileBtn input[type="file"] {
+/* File input: off-screen (NOT display:none) so label taps open the picker on iOS/Android */
+.sr-file {
     position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    margin: 0;
+    width: 1px;
+    height: 1px;
     padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
     opacity: 0;
-    cursor: pointer;
-    z-index: 1;
 }
 
 .input-text-area,
