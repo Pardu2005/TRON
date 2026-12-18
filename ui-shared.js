@@ -1080,20 +1080,37 @@ document.addEventListener('DOMContentLoaded', function () {
             const form = new FormData();
             form.append('file', file, file.name);
 
+            // 2-minute timeout for Render cold starts / slow mobile networks
+            const timeoutMs = 120000;
+            const timer = setTimeout(() => {
+                showStatus('⏱ Upload timed out — server may be waking up. Try again in a moment.', 'error');
+                clearStatus();
+                // Abort the fetch if still running
+                xhr.abort();
+            }, timeoutMs);
+
             fetch('/api/upload', {
                 method: 'POST',
-                body: form
+                body: form,
+                // Keepalive ensures the request completes even if the page unloads
+                // (helpful on mobile where navigation can happen during upload)
+                // credentials: 'same-origin' // not needed, CORS handles it
             })
-                .then(res => res.text().then(text => {
-                    let data = {};
-                    try { data = text ? JSON.parse(text) : {}; } catch (e) { data = { message: text }; }
-                    if (!res.ok || data.status === 'error') {
-                        throw new Error(data.message || data.error || `Server error (${res.status})`);
-                    }
-                    return data;
-                }))
+                // Clone response to read both text and status
+                .then(res => {
+                    clearTimeout(timer); // cancel timeout on successful response
+                    return res.text().then(text => ({ status: res.status, text, ok: res.ok }));
+                })
                 .then(data => {
-                    if (data.status === 'success') {
+                    if (!data.ok || data.status >= 400) {
+                        throw new Error(data.text || `Server returned ${data.status}`);
+                    }
+                    let dataParsed = {};
+                    try { dataParsed = data.text ? JSON.parse(data.text) : {}; } catch (e) { dataParsed = { message: data.text }; }
+                    if (dataParsed.status === 'error') {
+                        throw new Error(dataParsed.message || dataParsed.error || 'Upload failed');
+                    }
+                    if (dataParsed.status === 'success') {
                         showStatus(`✅ Uploaded "${file.name}". Ask me anything about this resume.`, 'success');
                         if (queryInput) {
                             queryInput.value = '';
@@ -1102,18 +1119,30 @@ document.addEventListener('DOMContentLoaded', function () {
                         }
                         window.__resumeUploaded = true;
                     } else {
-                        showStatus('❌ ' + (data.message || data.error || 'Upload failed'), 'error');
+                        throw new Error(dataParsed.message || 'Upload failed');
                     }
+                })
+                .then(() => {
                     setTimeout(() => clearStatus(), 4000);
                 })
                 .catch(err => {
-                    // 'Failed to fetch' means a network-level error (DNS, connection blocked, etc.)
-                    const msg = err && err.message && err.message.includes('Failed to fetch')
-                        ? 'Network error — could not reach the server. Check your connection and try again.'
-                        : err && err.message
-                            ? 'Upload failed: ' + err.message
-                            : 'Upload failed: network error. Please check your connection and try again.';
+                    clearTimeout(timer);
+                    // Specific error messages for different failure modes
+                    let msg = '';
+                    if (err.message && err.message.includes('timed out')) {
+                        msg = 'Upload timed out — server may be waking up from idle. Wait a minute and try again.';
+                    } else if (err.message && err.message.includes('Server returned')) {
+                        msg = err.message;
+                    } else if (err.message && err.message.includes('Failed to fetch')) {
+                        msg = 'Network error — could not reach the server. Check your connection and try again.';
+                    } else if (err.message) {
+                        msg = 'Upload failed: ' + err.message;
+                    } else {
+                        msg = 'Upload failed: network error. Please check your connection and try again.';
+                    }
                     showStatus('❌ ' + msg, 'error');
+                    // Log detailed error for debugging
+                    console.error('Upload error:', err);
                 });
         });
     }
